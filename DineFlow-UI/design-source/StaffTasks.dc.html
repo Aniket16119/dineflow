@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>DineFlow staff tasks</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;font-family:Inter,system-ui,sans-serif;color:#3B2A22}
+a{color:#EBDDC8}a:hover{color:#FFFFFF}
+button{font-family:inherit;cursor:pointer;transition:filter .15s ease}
+button:hover{filter:brightness(1.06)}
+button:focus-visible,a:focus-visible{outline:2px solid #C9A15A;outline-offset:2px}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #F6F0E7; display: flex; flex-direction: column; font-family: Inter, system-ui, sans-serif; overflow: hidden">
+  <header style="background: rgba(59, 42, 34, 0.82); backdrop-filter: blur(18px) saturate(160%); -webkit-backdrop-filter: blur(18px) saturate(160%); border-bottom: 1px solid rgba(230, 207, 161, 0.28); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 6px 24px rgba(40, 28, 22, 0.20); color: #FFFFFF; padding: 28px 20px 20px; display: flex; flex-direction: column; gap: 14px">
+    <div style="display: flex; justify-content: space-between; align-items: center">
+      <div style="display: flex; align-items: center; gap: 8px"><span style="width: 10px; height: 10px; border-radius: 50%; background: #E6CFA1"></span><span style="font-size: 17px; font-weight: 700">DineFlow</span></div>
+      <a href="Main.dc.html" style="font-size: 13px">Manager view</a>
+    </div>
+    <div>
+      <div style="font-size: 22px; font-weight: 700">Hi, Server 2</div>
+      <div style="font-size: 13px; color: #EBDDC8; margin-top: 2px">Main Hall · on shift</div>
+    </div>
+    <button onClick="{{toggle}}" aria-pressed="{{available}}" style="min-height: 44px; border-radius: 10px; border: none; background: {{availBg}}; color: {{availText}}; font-size: 14px; font-weight: 700">{{availLabel}}</button>
+  </header>
+
+  <main style="flex-grow: 1; padding: 18px 16px; display: flex; flex-direction: column; gap: 12px; overflow-y: auto">
+    <h1 style="margin: 0; font-size: 15px; font-weight: 700">My tasks ({{openCount}})</h1>
+    <sc-for list="{{open}}" as="t" hint-placeholder-count="2">
+      <article style="background: #FFFDF9; border-radius: 16px; border: 1px solid #EADFCB; box-shadow: 0 1px 2px rgba(59, 42, 34, 0.04), 0 10px 30px rgba(59, 42, 34, 0.06); padding: 16px; display: flex; flex-direction: column; gap: 10px">
+        <div style="display: flex; justify-content: space-between; align-items: center">
+          <span style="display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; background: {{t.tagBg}}; color: {{t.tagText}}">{{t.type}}</span>
+          <span style="font-size: 12px; color: #7A6455">{{t.age}}</span>
+        </div>
+        <div style="font-size: 20px; font-weight: 700">{{t.title}}</div>
+        <div style="font-size: 13px; color: #7A6455">{{t.sub}}</div>
+        <button onClick="{{t.done}}" style="min-height: 48px; border: none; border-radius: 10px; background: #3B2A22; color: #FFFFFF; font-size: 15px; font-weight: 700">Mark done</button>
+      </article>
+    </sc-for>
+    <sc-if value="{{allDone}}" hint-placeholder-val="{{false}}">
+      <div style="background: #FFFDF9; border-radius: 16px; border: 1px solid #EADFCB; box-shadow: 0 1px 2px rgba(59, 42, 34, 0.04), 0 10px 30px rgba(59, 42, 34, 0.06); padding: 20px; text-align: center; font-size: 14px; color: #7A6455">All caught up. New tasks appear here.</div>
+    </sc-if>
+
+    <h2 style="margin: 8px 0 0; font-size: 13px; font-weight: 700; color: #7A6455">Done today ({{doneCount}})</h2>
+    <sc-for list="{{finished}}" as="f" hint-placeholder-count="2">
+      <div style="display: flex; justify-content: space-between; font-size: 13px; padding: 10px 12px; background: #FFFFFF; border-radius: 10px; border: 1px solid #EADFCB">
+        <span>{{f.title}}</span><span style="color: #7A6455">{{f.when}}</span>
+      </div>
+    </sc-for>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = {
+      available: true,
+      tasks: [
+        { id: 1, type: 'Clean', title: 'Clean table T5', sub: 'Guests left 11 min ago · flagged after 5 min', age: '6 min ago', done: false },
+        { id: 2, type: 'Greet', title: 'Greet table T10', sub: '2 guests seated · not greeted for 3 min', age: 'just now', done: false }
+      ],
+      finished: [
+        { title: 'Cleaned T2', when: '8:05 PM' },
+        { title: 'Greeted T7', when: '8:21 PM' }
+      ]
+    };
+  }
+  renderVals() {
+    const s = this.state;
+    const open = s.tasks.filter((t) => !t.done).map((t) => ({
+      type: t.type, title: t.title, sub: t.sub, age: t.age,
+      tagBg: t.type === 'Clean' ? '#F7E4D6' : '#F3E4C2', tagText: '#3B2A22',
+      done: () => this.setState({
+        tasks: s.tasks.map((x) => (x.id === t.id ? Object.assign({}, x, { done: true }) : x)),
+        finished: [{ title: t.title.replace('Clean table', 'Cleaned').replace('Greet table', 'Greeted'), when: '8:43 PM' }].concat(s.finished)
+      })
+    }));
+    return {
+      open, finished: s.finished,
+      openCount: open.length, doneCount: s.finished.length, allDone: open.length === 0,
+      available: s.available ? 'true' : 'false',
+      availLabel: s.available ? 'Available for tasks' : 'Busy, pause new tasks',
+      availBg: s.available ? '#667A45' : '#7A6455', availText: '#FFFFFF',
+      toggle: () => this.setState({ available: !s.available })
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>DineFlow table setup</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;font-family:Inter,system-ui,sans-serif;color:#3B2A22;background:#F6F0E7}
+a{color:#3B2A22}a:hover{color:#B85A1C}
+button{font-family:inherit;cursor:pointer;transition:filter .15s ease}
+button:hover{filter:brightness(1.06)}
+button:focus-visible,a:focus-visible{outline:2px solid #C9A15A;outline-offset:2px}
+</style>
+</helmet>
+<div style="display: flex; flex-direction: column; min-height: 100vh; font-family: Inter, system-ui, sans-serif">
+  <header style="position: sticky; top: 0; z-index: 10; background: rgba(59, 42, 34, 0.82); backdrop-filter: blur(18px) saturate(160%); -webkit-backdrop-filter: blur(18px) saturate(160%); border-bottom: 1px solid rgba(230, 207, 161, 0.28); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 6px 24px rgba(40, 28, 22, 0.20); padding: 14px 24px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px">
+    <a href="Main.dc.html" style="display: inline-flex; align-items: center; gap: 8px; padding: 8px 18px; border: 1px solid rgba(230, 207, 161, 0.35); border-radius: 999px; color: #FFFFFF; text-decoration: none; font-size: 17px; font-weight: 600"><span style="width: 9px; height: 9px; border-radius: 50%; background: #E6CFA1"></span>DineFlow</a>
+    <nav aria-label="Main menu" style="display: flex; flex-wrap: wrap; gap: 4px; padding: 5px; border: 1px solid rgba(230, 207, 161, 0.35); border-radius: 999px">
+      <a href="Main.dc.html" style="padding: 9px 22px; border-radius: 999px; color: #E2D3BE; text-decoration: none; font-size: 14px">Floor map</a>
+      <a href="Waitlist.dc.html" style="padding: 9px 22px; border-radius: 999px; color: #E2D3BE; text-decoration: none; font-size: 14px">Waitlist</a>
+      <a href="TableSetup.dc.html" aria-current="page" style="padding: 9px 22px; border-radius: 999px; background: rgba(230, 207, 161, 0.20); color: #FFFFFF; text-decoration: none; font-size: 14px; font-weight: 500">Table setup</a>
+    </nav>
+    <div style="display: flex; align-items: center; gap: 16px">
+      <a href="Login.dc.html" style="color: #E2D3BE; text-decoration: none; font-size: 13px">Sign out</a>
+      <a href="StaffTasks.dc.html" style="padding: 9px 20px; border: 1px solid rgba(230, 207, 161, 0.35); border-radius: 999px; color: #FFFFFF; text-decoration: none; font-size: 14px">Staff app</a>
+    </div>
+  </header>
+
+  <main style="flex-grow: 1; width: 100%; max-width: 1320px; margin: 0 auto; padding: 32px 32px; box-sizing: border-box; display: flex; flex-direction: column; gap: 20px">
+    <header>
+      <h1 style="margin: 0; font-size: 26px; font-weight: 700">Table setup</h1>
+      <p style="margin: 4px 0 0; font-size: 14px; color: #7A6455">Draw one box around each table on the camera view. Done once per camera.</p>
+    </header>
+
+    <div style="display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start">
+      <section aria-label="Camera view" style="flex: 3 1 520px; min-width: 0; background: #FFFDF9; border-radius: 16px; border: 1px solid #EADFCB; box-shadow: 0 1px 2px rgba(59, 42, 34, 0.04), 0 10px 30px rgba(59, 42, 34, 0.06); padding: 20px; box-sizing: border-box">
+        <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 14px">
+          <label style="display: flex; align-items: center; gap: 10px; font-size: 13px; font-weight: 600">Camera
+            <select style="min-height: 38px; padding: 0 10px; border: 1px solid #DCCDB5; border-radius: 8px; font-size: 14px; font-family: inherit; background: #FFFFFF">
+              <option>Camera 1 · Main Hall</option>
+              <option>Camera 2 · Terrace</option>
+            </select>
+          </label>
+          <span style="font-size: 12px; color: #7A6455">Click a box to edit it</span>
+        </div>
+        <div style="position: relative; width: 100%; aspect-ratio: 16 / 9; background: #3A2C25; border-radius: 10px; overflow: hidden">
+          <div style="position: absolute; left: 12px; top: 10px; font-size: 12px; color: #EBDDC8">CAM 1 · live view (placeholder)</div>
+          <sc-for list="{{zones}}" as="z" hint-placeholder-count="6">
+            <button onClick="{{z.pick}}" aria-label="Zone for table {{z.label}}" style="position: absolute; left: {{z.x}}; top: {{z.y}}; width: {{z.w}}; height: {{z.h}}; border: 2px dashed {{z.border}}; background: {{z.bg}}; border-radius: 6px; color: #FFFFFF; font-size: 13px; font-weight: 700; display: flex; align-items: flex-start; justify-content: flex-start; padding: 6px">{{z.label}}</button>
+          </sc-for>
+        </div>
+      </section>
+
+      <section aria-label="Selected table" style="flex: 1 1 280px; min-width: 0; background: #FFFDF9; border-radius: 16px; border: 1px solid #EADFCB; box-shadow: 0 1px 2px rgba(59, 42, 34, 0.04), 0 10px 30px rgba(59, 42, 34, 0.06); padding: 20px; box-sizing: border-box; display: flex; flex-direction: column; gap: 14px">
+        <h2 style="margin: 0; font-size: 16px; font-weight: 700">Table {{sel.label}}</h2>
+        <label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600">Table label
+          <input type="text" value="{{sel.label}}" readonly="" style="min-height: 44px; padding: 0 12px; border: 1px solid #DCCDB5; border-radius: 8px; font-size: 14px; font-family: inherit">
+        </label>
+        <label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600">Seats
+          <input type="number" value="{{sel.seats}}" readonly="" style="min-height: 44px; padding: 0 12px; border: 1px solid #DCCDB5; border-radius: 8px; font-size: 14px; font-family: inherit">
+        </label>
+        <div style="font-size: 13px; color: #7A6455">Zone size on camera: <strong style="color: #3B2A22">{{sel.w}} × {{sel.h}}</strong> of the frame</div>
+        <button style="min-height: 46px; border: none; border-radius: 10px; background: #3B2A22; color: #FFFFFF; font-size: 15px; font-weight: 700">Save zone</button>
+        <button style="min-height: 44px; border: 1px solid #3B2A22; border-radius: 10px; background: #FFFFFF; color: #3B2A22; font-size: 14px; font-weight: 600">Add new table</button>
+      </section>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":820}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { selected: 'T5' };
+  }
+  renderVals() {
+    const raw = [
+      ['T1', 6, 18, 20, 24, 4], ['T2', 30, 18, 20, 24, 4], ['T3', 54, 18, 20, 24, 4],
+      ['T4', 8, 56, 22, 28, 4], ['T5', 36, 56, 22, 28, 4], ['T6', 68, 58, 24, 30, 6]
+    ];
+    const zones = raw.map((r) => {
+      const on = r[0] === this.state.selected;
+      return {
+        label: r[0], seats: r[5], x: r[1] + '%', y: r[2] + '%', w: r[3] + '%', h: r[4] + '%',
+        border: on ? '#FFFFFF' : '#D9C6A6', bg: on ? 'rgba(255,255,255,0.18)' : 'rgba(255,255,255,0.06)',
+        pick: () => this.setState({ selected: r[0] })
+      };
+    });
+    const sel = zones.find((z) => z.label === this.state.selected) || zones[0];
+    return { zones, sel };
+  }
+}
+</script>
+</body>
+</html>

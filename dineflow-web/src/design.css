@@ -1,0 +1,43 @@
+/* DineFlow Design System */
+@import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600&family=Inter:wght@400;500;600;700&display=swap');
+
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; font-family: Inter, system-ui, sans-serif; color: #3B2A22; background: #F6F0E7; }
+a { color: #8A6A35; }
+a:hover { color: #B85A1C; }
+button { font-family: inherit; cursor: pointer; transition: filter .15s ease, box-shadow .15s ease, background-color .15s ease; }
+button:hover { filter: brightness(1.06); }
+button:focus-visible, a:focus-visible { outline: 2px solid #C9A15A; outline-offset: 2px; }
+
+/* Colors */
+:root {
+  --mocha: #3B2A22;
+  --champagne: #E6CFA1;
+  --amber: #B85A1C;
+  --olive: #667A45;
+  --gold: #CFAE6B;
+  --mocha-mid: #6F5444;
+  --warm-grey: #B3A89C;
+  --ivory: #F6F0E7;
+  --card-bg: #FFFDF9;
+  --border: #EADFCB;
+  --text-muted: #7A6455;
+  --text-dim: #C2AE98;
+}
+
+/* Table state colors */
+.state-available { background: #667A45; color: #FFFFFF; }
+.state-seated    { background: #CFAE6B; color: #3B2A22; }
+.state-eating    { background: #6F5444; color: #FFFFFF; }
+.state-left      { background: #B3A89C; color: #3B2A22; }
+.state-clean     { background: #B85A1C; color: #FFFFFF; }
+
+/* Animations */
+@keyframes dfToastIn { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+@keyframes dfDrawerIn { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes dfUp { from { transform: translateY(30px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes dfDrop { from { transform: translateY(-10px); opacity: 0; } to { transform: none; opacity: 1; } }
+
+.toast { animation: dfToastIn .25s ease; }
+.drawer { animation: dfDrawerIn .2s ease; }
+.sheet { animation: dfUp .22s ease; }

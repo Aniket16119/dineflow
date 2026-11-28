@@ -1,0 +1,277 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>DineFlow waitlist</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./dc-runtime.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600&amp;family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;font-family:Inter,system-ui,sans-serif;color:#3B2A22;background:#F6F0E7}
+a{color:#3B2A22}a:hover{color:#B85A1C}
+button{font-family:inherit;cursor:pointer;transition:filter .15s ease, box-shadow .15s ease, transform .15s ease}
+button:hover{filter:brightness(1.04)}
+button:focus-visible,a:focus-visible{outline:2px solid #C9A15A;outline-offset:2px}
+@keyframes dfToastIn{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+@keyframes dfDrawerIn{from{transform:translateX(24px);opacity:0}to{transform:none;opacity:1}}
+</style>
+</helmet>
+<div style="position: relative; display: flex; flex-direction: column; min-height: 100vh; font-family: Inter, system-ui, sans-serif; background: #F6F0E7">
+  <header style="position: sticky; top: 0; z-index: 10; background: rgba(59, 42, 34, 0.82); backdrop-filter: blur(18px) saturate(160%); -webkit-backdrop-filter: blur(18px) saturate(160%); border-bottom: 1px solid rgba(230, 207, 161, 0.28); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 6px 24px rgba(40, 28, 22, 0.20); padding: 14px 24px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px">
+    <a href="Main.dc.html" style="display: inline-flex; align-items: center; gap: 8px; padding: 8px 18px; border: 1px solid rgba(230, 207, 161, 0.35); border-radius: 999px; color: #FFFFFF; text-decoration: none; font-size: 17px; font-weight: 600"><span style="width: 9px; height: 9px; border-radius: 50%; background: #E6CFA1"></span>DineFlow</a>
+    <nav aria-label="Main menu" style="display: flex; flex-wrap: wrap; gap: 4px; padding: 5px; border: 1px solid rgba(230, 207, 161, 0.35); border-radius: 999px">
+      <a href="Main.dc.html" style="padding: 9px 22px; border-radius: 999px; color: #E2D3BE; text-decoration: none; font-size: 14px">Floor map</a>
+      <a href="Waitlist.dc.html" aria-current="page" style="padding: 9px 22px; border-radius: 999px; background: rgba(230, 207, 161, 0.20); color: #FFFFFF; text-decoration: none; font-size: 14px; font-weight: 500">Waitlist</a>
+      <a href="TableSetup.dc.html" style="padding: 9px 22px; border-radius: 999px; color: #E2D3BE; text-decoration: none; font-size: 14px">Table setup</a>
+    </nav>
+    <div style="display: flex; align-items: center; gap: 16px">
+      <a href="Login.dc.html" style="color: #E2D3BE; text-decoration: none; font-size: 13px">Sign out</a>
+      <a href="StaffTasks.dc.html" style="padding: 9px 20px; border: 1px solid rgba(230, 207, 161, 0.35); border-radius: 999px; color: #FFFFFF; text-decoration: none; font-size: 14px">Staff app</a>
+    </div>
+  </header>
+
+  <main style="flex-grow: 1; width: 100%; max-width: 1320px; margin: 0 auto; padding: 32px; box-sizing: border-box; display: flex; flex-direction: column; gap: 24px">
+    <div style="display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px">
+      <div>
+        <div style="font-size: 12px; font-weight: 600; letter-spacing: 0.12em; color: #8A6A35">HOST DESK · MAIN HALL · SAMPLE DATA</div>
+        <h1 style="margin: 8px 0 0; font-family: Fraunces, Georgia, serif; font-size: 34px; font-weight: 400">Waitlist</h1>
+      </div>
+      <button onClick="{{openDrawer}}" style="min-height: 46px; padding: 0 22px; border: none; border-radius: 999px; background: #3B2A22; color: #FFFFFF; font-size: 14px; font-weight: 600; display: inline-flex; align-items: center; gap: 8px; box-shadow: 0 8px 20px rgba(59, 42, 34, 0.22)"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"></path></svg>Add party</button>
+    </div>
+
+    <div style="display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start">
+      <div role="tablist" aria-label="Waitlist views" style="flex: 1 1 260px; min-width: 0; display: flex; flex-direction: column; gap: 12px">
+        <sc-for list="{{cards}}" as="c" hint-placeholder-count="4">
+          <button role="tab" aria-selected="{{c.selected}}" onClick="{{c.pick}}" style="text-align: left; width: 100%; padding: 16px 18px; border-radius: 16px; background: {{c.bg}}; border: {{c.border}}; box-shadow: {{c.shadow}}; color: #3B2A22; display: flex; align-items: center; gap: 14px">
+            <div style="flex-grow: 1">
+              <div style="display: flex; align-items: center; gap: 6px; font-size: 12px; color: #5E4A3F"><span style="width: 8px; height: 8px; border-radius: 50%; background: {{c.dot}}"></span>{{c.label}}</div>
+              <div style="font-family: Fraunces, Georgia, serif; font-size: 30px; font-weight: 600; margin-top: 4px">{{c.value}}</div>
+              <div style="font-size: 12px; color: #7A6455; margin-top: 2px">{{c.hint}}</div>
+            </div>
+            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="{{c.chev}}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"></path></svg>
+          </button>
+        </sc-for>
+      </div>
+
+      <section role="tabpanel" aria-label="{{panelTitle}}" style="flex: 3 1 560px; min-width: 0; background: #FFFDF9; border: 1px solid #EADFCB; border-radius: 20px; padding: 24px; box-sizing: border-box; box-shadow: 0 1px 2px rgba(59, 42, 34, 0.04), 0 12px 36px rgba(59, 42, 34, 0.07); min-height: 420px">
+        <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 8px">
+          <h2 style="margin: 0; font-family: Fraunces, Georgia, serif; font-size: 22px; font-weight: 600">{{panelTitle}}</h2>
+          <span style="font-size: 12px; color: #7A6455">{{panelHint}}</span>
+        </div>
+
+        <sc-if value="{{isWaiting}}" hint-placeholder-val="{{true}}">
+          <sc-for list="{{queue}}" as="q" hint-placeholder-count="5">
+            <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 14px; padding: 14px 0; border-top: 1px solid #F0E7D8">
+              <span style="width: 40px; height: 40px; border-radius: 50%; background: {{q.circleBg}}; color: {{q.circleText}}; border: 1px solid {{q.circleBorder}}; display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 14px; flex-shrink: 0">{{q.size}}</span>
+              <div style="flex: 1 1 180px; min-width: 0">
+                <div style="font-size: 15px; font-weight: 600">{{q.name}}</div>
+                <div style="font-size: 12px; color: #7A6455; margin-top: 2px">Waiting {{q.waited}} · est. {{q.est}}</div>
+              </div>
+              <span style="font-size: 12px; font-weight: 600; color: {{q.statusColor}}">{{q.status}}</span>
+              <button onClick="{{q.act}}" style="min-height: 38px; padding: 0 16px; border-radius: 999px; border: 1px solid {{q.btnBorder}}; background: {{q.btnBg}}; color: {{q.btnText}}; font-size: 13px; font-weight: 600">{{q.actLabel}}</button>
+            </div>
+          </sc-for>
+        </sc-if>
+
+        <sc-if value="{{isFree}}" hint-placeholder-val="{{false}}">
+          <sc-for list="{{freeRows}}" as="f" hint-placeholder-count="3">
+            <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 14px; padding: 14px 0; border-top: 1px solid #F0E7D8">
+              <span style="width: 48px; height: 48px; border-radius: 14px; background: #667A45; color: #FFFFFF; display: flex; align-items: center; justify-content: center; font-weight: 700; flex-shrink: 0">{{f.label}}</span>
+              <div style="flex: 1 1 180px">
+                <div style="font-size: 15px; font-weight: 600">{{f.seats}} seats · free {{f.freeFor}}</div>
+                <div style="font-size: 12px; color: #7A6455; margin-top: 2px">{{f.matchText}}</div>
+              </div>
+              <sc-if value="{{f.hasMatch}}" hint-placeholder-val="{{true}}">
+                <button onClick="{{f.seat}}" style="min-height: 38px; padding: 0 16px; border-radius: 999px; border: none; background: #3B2A22; color: #FFFFFF; font-size: 13px; font-weight: 600">{{f.btnLabel}}</button>
+              </sc-if>
+            </div>
+          </sc-for>
+        </sc-if>
+
+        <sc-if value="{{isCleaning}}" hint-placeholder-val="{{false}}">
+          <sc-if value="{{hasCleaning}}" hint-placeholder-val="{{true}}">
+            <div style="display: flex; flex-wrap: wrap; gap: 18px; align-items: center; padding: 18px; margin-top: 8px; border-radius: 16px; background: #F7E4D6; border: 1px solid #E8C1A3">
+              <span style="width: 56px; height: 56px; border-radius: 16px; background: #B85A1C; color: #FFFFFF; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 16px">T5</span>
+              <div style="flex: 1 1 200px">
+                <div style="font-size: 16px; font-weight: 600">Needs cleaning · 6 min</div>
+                <div style="font-size: 13px; color: #6A5244; margin-top: 4px">Server 2 assigned · held for Sharma, party of 4</div>
+              </div>
+              <button onClick="{{markClean}}" style="min-height: 42px; padding: 0 18px; border-radius: 999px; border: none; background: #3B2A22; color: #FFFFFF; font-size: 13px; font-weight: 600">Mark as cleaned</button>
+            </div>
+          </sc-if>
+          <sc-if value="{{noCleaning}}" hint-placeholder-val="{{false}}">
+            <p style="margin: 16px 0 0; font-size: 14px; color: #7A6455">No tables are waiting to be cleaned.</p>
+          </sc-if>
+        </sc-if>
+
+        <sc-if value="{{isAvg}}" hint-placeholder-val="{{false}}">
+          <div role="img" aria-label="Average wait by hour: 6 PM 4 min, 7 PM 7 min, 8 PM 12 min, 9 PM 16 min, 10 PM 11 min" style="display: flex; align-items: flex-end; gap: 18px; height: 240px; padding: 24px 8px 0; border-bottom: 1px solid #EADFCB">
+            <sc-for list="{{bars}}" as="b" hint-placeholder-count="5">
+              <div style="flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 6px; height: 100%">
+                <span style="font-size: 12px; font-weight: 600">{{b.value}}</span>
+                <div style="width: 100%; max-width: 56px; height: {{b.h}}; border-radius: 10px 10px 4px 4px; background: {{b.color}}"></div>
+              </div>
+            </sc-for>
+          </div>
+          <div style="display: flex; gap: 18px; padding: 8px 8px 0">
+            <sc-for list="{{bars}}" as="b" hint-placeholder-count="5">
+              <span style="flex: 1; text-align: center; font-size: 12px; color: #7A6455">{{b.hour}}</span>
+            </sc-for>
+          </div>
+          <p style="margin: 18px 0 0; font-size: 14px; color: #6A5244">Longest waits come between 8 and 10 PM. Fast cleaning at that hour shortens the queue most.</p>
+        </sc-if>
+      </section>
+    </div>
+  </main>
+
+  <sc-if value="{{drawerOpen}}" hint-placeholder-val="{{false}}">
+    <div style="position: fixed; inset: 0; z-index: 40; background: rgba(32, 22, 17, 0.35); display: flex; justify-content: flex-end">
+      <section role="dialog" aria-modal="true" aria-label="Add a party" style="width: 100%; max-width: 400px; height: 100%; background: #FFFDF9; box-shadow: -20px 0 50px rgba(32, 22, 17, 0.25); padding: 28px; box-sizing: border-box; display: flex; flex-direction: column; gap: 16px; animation: dfDrawerIn .2s ease">
+        <div style="display: flex; justify-content: space-between; align-items: center">
+          <h2 style="margin: 0; font-family: Fraunces, Georgia, serif; font-size: 24px; font-weight: 600">Add a party</h2>
+          <button onClick="{{closeDrawer}}" aria-label="Close" style="width: 40px; height: 40px; border-radius: 50%; border: 1px solid #EADFCB; background: #FFFDF9; color: #3B2A22; display: flex; align-items: center; justify-content: center"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
+        </div>
+        <label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600">Name
+          <input type="text" value="{{name}}" onChange="{{setName}}" placeholder="Guest name" style="min-height: 46px; padding: 0 14px; border: 1px solid #DCCDB5; border-radius: 12px; font-size: 15px; font-family: inherit; background: #FFFFFF">
+        </label>
+        <label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600">Phone (for SMS)
+          <input type="tel" value="{{phone}}" onChange="{{setPhone}}" placeholder="98xxxxxxxx" style="min-height: 46px; padding: 0 14px; border: 1px solid #DCCDB5; border-radius: 12px; font-size: 15px; font-family: inherit; background: #FFFFFF">
+        </label>
+        <div style="font-size: 13px; font-weight: 600">Party size</div>
+        <div role="group" aria-label="Party size" style="display: flex; flex-wrap: wrap; gap: 8px; margin-top: -8px">
+          <sc-for list="{{sizes}}" as="z" hint-placeholder-count="6">
+            <button onClick="{{z.pick}}" aria-pressed="{{z.pressed}}" style="width: 46px; height: 46px; border-radius: 50%; border: 1px solid {{z.border}}; background: {{z.bg}}; color: {{z.color}}; font-size: 15px; font-weight: 600">{{z.n}}</button>
+          </sc-for>
+        </div>
+        <div style="padding: 14px 16px; border-radius: 14px; background: #F8EED9; font-size: 14px">Estimated wait: <strong>{{estimate}}</strong></div>
+        <div style="flex-grow: 1"></div>
+        <button onClick="{{addParty}}" style="min-height: 50px; border: none; border-radius: 14px; background: #3B2A22; color: #FFFFFF; font-size: 15px; font-weight: 700">Add to waitlist</button>
+        <p style="margin: 0; font-size: 12px; color: #7A6455; text-align: center">Phone numbers are deleted 24 hours after the visit.</p>
+      </section>
+    </div>
+  </sc-if>
+
+  <div aria-live="polite" style="position: fixed; right: 24px; bottom: 24px; z-index: 60; display: flex; flex-direction: column; gap: 10px; width: 340px; max-width: calc(100% - 48px)">
+    <sc-for list="{{toasts}}" as="t" hint-placeholder-count="0">
+      <div style="display: flex; align-items: flex-start; gap: 12px; padding: 14px 16px; border-radius: 16px; background: #3B2A22; color: #FFFFFF; box-shadow: 0 16px 40px rgba(32, 22, 17, 0.28); animation: dfToastIn .25s ease">
+        <span style="width: 30px; height: 30px; border-radius: 50%; background: {{t.color}}; display: flex; align-items: center; justify-content: center; flex-shrink: 0"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L19 7"></path></svg></span>
+        <div style="flex-grow: 1">
+          <div style="font-size: 14px; font-weight: 600">{{t.title}}</div>
+          <div style="font-size: 12px; color: #E2D3BE; margin-top: 2px">{{t.sub}}</div>
+        </div>
+        <button onClick="{{t.close}}" aria-label="Dismiss" style="width: 28px; height: 28px; border-radius: 50%; border: none; background: transparent; color: #E2D3BE; display: flex; align-items: center; justify-content: center"><svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
+      </div>
+    </sc-for>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":820}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = {
+      view: 'waiting', drawerOpen: false, name: '', phone: '', size: 2, toasts: [], t5Clean: false,
+      free: [{ label: 'T1', seats: 2, freeFor: '18 min' }, { label: 'T6', seats: 2, freeFor: '9 min' }, { label: 'T11', seats: 6, freeFor: '30 min' }],
+      parties: [
+        { name: 'Sharma', size: 4, waited: 14, status: 'held', table: 'T5' },
+        { name: 'Ahmed', size: 2, waited: 11, status: 'waiting' },
+        { name: 'Reddy', size: 6, waited: 9, status: 'waiting' },
+        { name: 'Joseph', size: 3, waited: 6, status: 'waiting' },
+        { name: 'Nair', size: 2, waited: 3, status: 'waiting' }
+      ]
+    };
+  }
+  toast(title, sub, color) {
+    const id = Date.now() + Math.random();
+    this.setState((st) => ({ toasts: st.toasts.concat([{ id, title, sub, color }]) }));
+    setTimeout(() => this.setState((st) => ({ toasts: st.toasts.filter((x) => x.id !== id) })), 4000);
+  }
+  est(size, pos) { return ((size <= 2 ? 6 : size <= 4 ? 10 : 18) + pos * 3) + ' min'; }
+  renderVals() {
+    const s = this.state;
+    const active = s.parties.filter((p) => p.status !== 'seated');
+    const setParty = (i, patch) => { const list = s.parties.slice(); list[i] = Object.assign({}, list[i], patch); return list; };
+    const queue = s.parties.map((p, i) => {
+      if (p.status === 'seated') return null;
+      const ready = p.status === 'ready', notified = p.status === 'notified', held = p.status === 'held';
+      return {
+        name: p.name, size: p.size, waited: p.waited + ' min', est: ready || notified ? 'now' : this.est(p.size, i),
+        circleBg: i === 0 ? '#3B2A22' : '#FFFDF9', circleText: i === 0 ? '#FFFFFF' : '#3B2A22', circleBorder: i === 0 ? '#3B2A22' : '#E6CFA1',
+        status: held ? 'T5 held, being cleaned' : ready ? p.table + ' ready' : notified ? 'SMS sent' : 'Waiting',
+        statusColor: held ? '#B85A1C' : ready ? '#667A45' : notified ? '#8A6A35' : '#7A6455',
+        actLabel: ready ? 'Notify by SMS' : notified ? 'Seat at ' + p.table : 'Remove',
+        btnBg: ready || notified ? '#3B2A22' : '#FFFDF9', btnText: ready || notified ? '#FFFFFF' : '#3B2A22', btnBorder: ready || notified ? '#3B2A22' : '#DCCDB5',
+        act: () => {
+          if (ready) { this.setState({ parties: setParty(i, { status: 'notified' }) }); this.toast('SMS sent to ' + p.name, 'Table ' + p.table + ' is ready for ' + p.size, '#8A6A35'); }
+          else if (notified) { this.setState({ parties: setParty(i, { status: 'seated' }) }); this.toast(p.name + ' seated at ' + p.table, 'Removed from the queue', '#667A45'); }
+          else { const list = s.parties.slice(); list.splice(i, 1); this.setState({ parties: list }); this.toast(p.name + ' removed', 'Queue updated', '#7A6455'); }
+        }
+      };
+    }).filter(Boolean);
+    const freeRows = s.free.map((t) => {
+      const idx = s.parties.findIndex((p) => p.status === 'waiting' && p.size <= t.seats);
+      const m = idx >= 0 ? s.parties[idx] : null;
+      return {
+        label: t.label, seats: t.seats, freeFor: t.freeFor, hasMatch: !!m,
+        matchText: m ? 'Best match: ' + m.name + ', party of ' + m.size : 'No waiting party fits this table',
+        btnLabel: m ? 'Seat ' + (m ? m.name : '') : '',
+        seat: () => {
+          if (!m) return;
+          this.setState({ parties: setParty(idx, { status: 'seated', table: t.label }), free: s.free.filter((x) => x.label !== t.label) });
+          this.toast(m.name + ' seated at ' + t.label, 'Party of ' + m.size + ' · table marked Seated', '#667A45');
+        }
+      };
+    });
+    const views = [
+      ['waiting', 'Parties waiting', active.length, 'Queue in arrival order', '#F8EED9', '#E8D3A6', '#CFAE6B'],
+      ['free', 'Free tables now', s.free.length, 'Match a party to a table', '#EEF1E4', '#D3DBBF', '#667A45'],
+      ['cleaning', 'Being cleaned', s.t5Clean ? 0 : 1, 'Tables blocking the queue', '#F7E4D6', '#E8C1A3', '#B85A1C'],
+      ['avg', 'Avg. wait today', '12 min', 'How waits change by hour', '#F0E8E2', '#DCCBBE', '#6F5444']
+    ];
+    const cards = views.map((v) => {
+      const on = s.view === v[0];
+      return {
+        label: v[1], value: v[2], hint: v[3], bg: v[4], dot: v[6], selected: on ? 'true' : 'false',
+        border: on ? '2px solid ' + v[6] : '1px solid ' + v[5],
+        shadow: on ? '0 12px 30px rgba(59, 42, 34, 0.12)' : 'none',
+        chev: on ? '#3B2A22' : 'transparent',
+        pick: () => this.setState({ view: v[0] })
+      };
+    });
+    const titles = { waiting: ['Queue', 'Oldest first'], free: ['Free tables', 'Suggested matches by size'], cleaning: ['Being cleaned', 'Clear these to seat the next party'], avg: ['Average wait by hour', 'Today, sample data'] };
+    const hv = [['6 PM', 4], ['7 PM', 7], ['8 PM', 12], ['9 PM', 16], ['10 PM', 11]];
+    const bars = hv.map((b) => ({ hour: b[0], value: b[1] + ' min', h: Math.round((b[1] / 18) * 100) + '%', color: b[1] >= 12 ? '#B85A1C' : b[1] >= 7 ? '#CFAE6B' : '#667A45' }));
+    const size = Number(s.size) || 1;
+    return {
+      cards, queue, freeRows, bars,
+      panelTitle: titles[s.view][0], panelHint: titles[s.view][1],
+      isWaiting: s.view === 'waiting', isFree: s.view === 'free', isCleaning: s.view === 'cleaning', isAvg: s.view === 'avg',
+      hasCleaning: !s.t5Clean, noCleaning: s.t5Clean,
+      markClean: () => {
+        const i = s.parties.findIndex((p) => p.status === 'held');
+        this.setState({ t5Clean: true, parties: i >= 0 ? setParty(i, { status: 'ready' }) : s.parties });
+        this.toast('T5 is clean', i >= 0 ? s.parties[i].name + ' can be seated now' : 'Table is available', '#667A45');
+      },
+      drawerOpen: s.drawerOpen, name: s.name, phone: s.phone,
+      sizes: [1, 2, 3, 4, 5, 6].map((n) => ({ n, pressed: n === size ? 'true' : 'false', bg: n === size ? '#3B2A22' : '#FFFDF9', color: n === size ? '#FFFFFF' : '#3B2A22', border: n === size ? '#3B2A22' : '#DCCDB5', pick: () => this.setState({ size: n }) })),
+      estimate: this.est(size, active.length),
+      openDrawer: () => this.setState({ drawerOpen: true }),
+      closeDrawer: () => this.setState({ drawerOpen: false }),
+      setName: (e) => this.setState({ name: e.target.value }),
+      setPhone: (e) => this.setState({ phone: e.target.value }),
+      addParty: () => {
+        const nm = (s.name || '').trim() || 'Walk-in';
+        this.setState({ parties: s.parties.concat([{ name: nm, size, waited: 0, status: 'waiting' }]), name: '', phone: '', size: 2, drawerOpen: false, view: 'waiting' });
+        this.toast(nm + ' added to the waitlist', 'Party of ' + size + ' · est. wait ' + this.est(size, active.length), '#CFAE6B');
+      },
+      toasts: s.toasts.map((t) => ({ title: t.title, sub: t.sub, color: t.color, close: () => this.setState((st) => ({ toasts: st.toasts.filter((x) => x.id !== t.id) })) }))
+    };
+  }
+}
+</script>
+</body>
+</html>

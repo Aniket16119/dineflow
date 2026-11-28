@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>DineFlow floor overview</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./dc-runtime.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600&amp;family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;font-family:Inter,system-ui,sans-serif;color:#3B2A22;background:#F6F0E7}
+a{color:#8A6A35}a:hover{color:#B85A1C}
+button{font-family:inherit;cursor:pointer;transition:filter .15s ease, box-shadow .15s ease, background-color .15s ease}
+button:hover{filter:brightness(1.06)}
+button:focus-visible,a:focus-visible{outline:2px solid #C9A15A;outline-offset:2px}
+</style>
+</helmet>
+<div style="position: relative; display: flex; flex-direction: column; min-height: 100vh; font-family: Inter, system-ui, sans-serif; background: #F6F0E7">
+  <header style="position: sticky; top: 0; z-index: 10; background: rgba(59, 42, 34, 0.82); backdrop-filter: blur(18px) saturate(160%); -webkit-backdrop-filter: blur(18px) saturate(160%); border-bottom: 1px solid rgba(230, 207, 161, 0.28); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 6px 24px rgba(40, 28, 22, 0.20); padding: 14px 24px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px">
+    <a href="Main.dc.html" style="display: inline-flex; align-items: center; gap: 8px; padding: 8px 18px; border: 1px solid rgba(230, 207, 161, 0.35); border-radius: 999px; color: #FFFFFF; text-decoration: none; font-size: 17px; font-weight: 600"><span style="width: 9px; height: 9px; border-radius: 50%; background: #E6CFA1"></span>DineFlow</a>
+    <nav aria-label="Main menu" style="display: flex; flex-wrap: wrap; gap: 4px; padding: 5px; border: 1px solid rgba(230, 207, 161, 0.35); border-radius: 999px">
+      <a href="Main.dc.html" aria-current="page" style="padding: 9px 22px; border-radius: 999px; background: rgba(230, 207, 161, 0.20); color: #FFFFFF; text-decoration: none; font-size: 14px; font-weight: 500">Floor map</a>
+      <a href="Waitlist.dc.html" style="padding: 9px 22px; border-radius: 999px; color: #E2D3BE; text-decoration: none; font-size: 14px">Waitlist</a>
+      <a href="TableSetup.dc.html" style="padding: 9px 22px; border-radius: 999px; color: #E2D3BE; text-decoration: none; font-size: 14px">Table setup</a>
+    </nav>
+    <div style="display: flex; align-items: center; gap: 16px">
+      <a href="Login.dc.html" style="color: #E2D3BE; text-decoration: none; font-size: 13px">Sign out</a>
+      <a href="StaffTasks.dc.html" style="padding: 9px 20px; border: 1px solid rgba(230, 207, 161, 0.35); border-radius: 999px; color: #FFFFFF; text-decoration: none; font-size: 14px">Staff app</a>
+    </div>
+  </header>
+
+  <main style="flex-grow: 1; width: 100%; max-width: 1320px; margin: 0 auto; padding: 32px; box-sizing: border-box; display: flex; flex-direction: column; gap: 28px">
+    <section aria-label="Service summary" style="display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 24px">
+      <div style="flex: 1 1 360px">
+        <div style="font-size: 12px; font-weight: 600; letter-spacing: 0.12em; color: #8A6A35">FRIDAY DINNER SERVICE · 8:42 PM · SAMPLE DATA</div>
+        <h1 style="margin: 10px 0 0; font-family: Fraunces, Georgia, serif; font-size: 38px; font-weight: 400; line-height: 1.15">The floor is <span style="font-weight: 600">{{occupancy}} full</span></h1>
+        <p style="margin: 8px 0 0; font-size: 15px; color: #7A6455">{{attentionLine}}</p>
+      </div>
+      <dl style="display: flex; flex-wrap: wrap; margin: 0; background: #FFFDF9; border: 1px solid #EADFCB; border-radius: 16px; box-shadow: 0 1px 2px rgba(59, 42, 34, 0.04), 0 10px 30px rgba(59, 42, 34, 0.06)">
+        <div style="padding: 14px 22px"><dt style="font-size: 12px; color: #7A6455">Greeting</dt><dd style="margin: 4px 0 0; font-family: Fraunces, Georgia, serif; font-size: 24px; font-weight: 600">1m 40s</dd></div>
+        <div style="padding: 14px 22px; border-left: 1px solid #EADFCB"><dt style="font-size: 12px; color: #7A6455">Turnover</dt><dd style="margin: 4px 0 0; font-family: Fraunces, Georgia, serif; font-size: 24px; font-weight: 600">52 min</dd></div>
+        <div style="padding: 14px 22px; border-left: 1px solid #EADFCB"><dt style="font-size: 12px; color: #7A6455">Cleaning</dt><dd style="margin: 4px 0 0; font-family: Fraunces, Georgia, serif; font-size: 24px; font-weight: 600">3m 10s</dd></div>
+        <div style="padding: 14px 22px; border-left: 1px solid #EADFCB"><dt style="font-size: 12px; color: #7A6455">Waitlist</dt><dd style="margin: 4px 0 0; font-family: Fraunces, Georgia, serif; font-size: 24px; font-weight: 600">6 parties</dd></div>
+      </dl>
+    </section>
+
+    <div style="display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start">
+      <section aria-label="Floor plan" style="flex: 2 1 560px; min-width: 0; background: #FFFDF9; border: 1px solid #EADFCB; border-radius: 20px; padding: 22px; box-sizing: border-box; box-shadow: 0 1px 2px rgba(59, 42, 34, 0.04), 0 12px 36px rgba(59, 42, 34, 0.07)">
+        <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 14px">
+          <h2 style="margin: 0; font-family: Fraunces, Georgia, serif; font-size: 20px; font-weight: 600">Main Hall</h2>
+          <div style="display: flex; align-items: center; gap: 14px">
+            <span style="font-size: 12px; color: #7A6455">Tap a table for details</span>
+            <button onClick="{{openCam}}" style="min-height: 40px; padding: 0 16px; border-radius: 999px; border: 1px solid #3B2A22; background: #3B2A22; color: #FFFFFF; font-size: 13px; font-weight: 600; display: inline-flex; align-items: center; gap: 8px"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 10l5-3v10l-5-3"></path><rect x="3" y="6" width="12" height="12" rx="2"></rect></svg>Live cameras</button>
+          </div>
+        </div>
+        <div style="position: relative; width: 100%; aspect-ratio: 16 / 10; background: #F8F2E8; border: 1px solid #EADFCB; border-radius: 14px; overflow: hidden">
+          <div aria-hidden="true" style="position: absolute; left: 6%; right: 22%; top: 0; height: 6px; background: #E6CFA1; border-radius: 0 0 4px 4px"></div>
+          <div aria-hidden="true" style="position: absolute; left: 6%; top: 10px; font-size: 10px; letter-spacing: 0.14em; color: #8A6A35">WINDOWS</div>
+          <div aria-hidden="true" style="position: absolute; right: 4%; top: 10%; width: 11%; height: 64%; background: #EADFCB; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 10px; letter-spacing: 0.14em; color: #7A6455">BAR</div>
+          <div aria-hidden="true" style="position: absolute; left: 40%; bottom: 0; width: 14%; height: 5px; background: #B3A89C; border-radius: 4px 4px 0 0"></div>
+          <div aria-hidden="true" style="position: absolute; left: 40%; bottom: 9px; width: 14%; text-align: center; font-size: 10px; letter-spacing: 0.14em; color: #7A6455">ENTRANCE</div>
+          <sc-for list="{{tables}}" as="t" hint-placeholder-count="12">
+            <button onClick="{{t.pick}}" aria-label="Table {{t.label}}, {{t.stateLabel}}" style="position: absolute; left: {{t.x}}; top: {{t.y}}; transform: translate(-50%, -50%); width: {{t.w}}; height: {{t.h}}; border-radius: {{t.r}}; background: {{t.fill}}; color: {{t.text}}; border: none; box-shadow: {{t.shadow}}; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; padding: 0">
+              <span style="font-size: 14px; font-weight: 700">{{t.label}}</span>
+              <span style="font-size: 10.5px; font-weight: 500">{{t.short}}</span>
+            </button>
+          </sc-for>
+        </div>
+        <div style="display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px">
+          <span style="display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 999px; background: #F3EEE3; font-size: 12px"><span style="width: 9px; height: 9px; border-radius: 50%; background: #667A45"></span>Available</span>
+          <span style="display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 999px; background: #F3EEE3; font-size: 12px"><span style="width: 9px; height: 9px; border-radius: 50%; background: #CFAE6B"></span>Seated</span>
+          <span style="display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 999px; background: #F3EEE3; font-size: 12px"><span style="width: 9px; height: 9px; border-radius: 50%; background: #6F5444"></span>Eating</span>
+          <span style="display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 999px; background: #F3EEE3; font-size: 12px"><span style="width: 9px; height: 9px; border-radius: 50%; background: #B3A89C"></span>Guests left</span>
+          <span style="display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 999px; background: #F3EEE3; font-size: 12px"><span style="width: 9px; height: 9px; border-radius: 50%; background: #B85A1C"></span>Needs cleaning</span>
+        </div>
+      </section>
+
+      <aside style="flex: 1 1 300px; min-width: 0; display: flex; flex-direction: column; gap: 20px">
+        <section aria-label="Selected table" style="background: #3B2A22; color: #FFFFFF; border-radius: 20px; padding: 22px; box-shadow: 0 12px 36px rgba(59, 42, 34, 0.22)">
+          <div style="display: flex; align-items: center; gap: 14px">
+            <span style="width: 52px; height: 52px; border-radius: 14px; background: {{sel.fill}}; color: {{sel.text}}; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 16px">{{sel.label}}</span>
+            <div>
+              <div style="font-family: Fraunces, Georgia, serif; font-size: 20px; font-weight: 600">Table {{sel.label}}</div>
+              <div style="font-size: 13px; color: #E2D3BE; margin-top: 2px">{{sel.stateLabel}}</div>
+            </div>
+          </div>
+          <div style="display: flex; margin-top: 18px; border-top: 1px solid rgba(230, 207, 161, 0.25); padding-top: 14px">
+            <div style="flex: 1"><div style="font-size: 11px; color: #C2AE98">Seats</div><div style="font-size: 16px; font-weight: 600; margin-top: 2px">{{sel.seats}}</div></div>
+            <div style="flex: 1"><div style="font-size: 11px; color: #C2AE98">Guests</div><div style="font-size: 16px; font-weight: 600; margin-top: 2px">{{sel.guests}}</div></div>
+            <div style="flex: 1.4"><div style="font-size: 11px; color: #C2AE98">In this state</div><div style="font-size: 16px; font-weight: 600; margin-top: 2px">{{sel.since}}</div></div>
+          </div>
+          <div style="display: flex; align-items: center; gap: 10px; margin-top: 14px; font-size: 13px; color: #E2D3BE">
+            <span style="width: 28px; height: 28px; border-radius: 50%; background: rgba(230, 207, 161, 0.22); color: #E6CFA1; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700">{{sel.initials}}</span>{{sel.staff}}
+            <button onClick="{{openCamSel}}" style="margin-left: auto; min-height: 36px; padding: 0 12px; border-radius: 999px; border: 1px solid rgba(230, 207, 161, 0.45); background: transparent; color: #E6CFA1; font-size: 12px; font-weight: 600">View on camera</button>
+          </div>
+          <div style="margin-top: 18px; border-top: 1px solid rgba(230, 207, 161, 0.25); padding-top: 14px">
+            <div style="font-size: 11px; letter-spacing: 0.1em; color: #C2AE98">MANAGER OVERRIDE</div>
+            <div role="group" aria-label="Set table status" style="display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px">
+              <sc-for list="{{statusOptions}}" as="o" hint-placeholder-count="5">
+                <button onClick="{{o.set}}" aria-pressed="{{o.pressed}}" style="min-height: 36px; padding: 0 12px; border-radius: 999px; border: 1px solid {{o.border}}; background: {{o.bg}}; color: #FFFFFF; font-size: 12px; font-weight: 500; display: inline-flex; align-items: center; gap: 6px"><span style="width: 8px; height: 8px; border-radius: 50%; background: {{o.dot}}"></span>{{o.name}}</button>
+              </sc-for>
+            </div>
+            <button onClick="{{clearTable}}" style="margin-top: 14px; width: 100%; min-height: 46px; border: none; border-radius: 12px; background: #E6CFA1; color: #3B2A22; font-size: 14px; font-weight: 700">{{clearLabel}}</button>
+            <div style="font-size: 11px; color: #C2AE98; margin-top: 8px; text-align: center">Manual changes are logged with your name and time.</div>
+          </div>
+        </section>
+
+        <section aria-label="Up next" style="background: #FFFDF9; border: 1px solid #EADFCB; border-radius: 20px; padding: 22px; box-shadow: 0 1px 2px rgba(59, 42, 34, 0.04), 0 10px 30px rgba(59, 42, 34, 0.05)">
+          <div style="font-size: 11px; font-weight: 600; letter-spacing: 0.14em; color: #8A6A35">UP NEXT</div>
+          <sc-for list="{{alerts}}" as="a" hint-placeholder-count="3">
+            <div style="padding: 14px 0 4px">
+              <div style="display: flex; align-items: baseline; gap: 12px">
+                <span style="width: 40px; flex-shrink: 0; font-family: Fraunces, Georgia, serif; font-size: 19px; font-weight: 600">{{a.table}}</span>
+                <span style="flex-grow: 1; font-size: 14px; font-weight: 500">{{a.title}}</span>
+                <span style="font-size: 13px; font-weight: 600; color: {{a.timeColor}}; font-variant-numeric: tabular-nums">{{a.time}}</span>
+              </div>
+              <div style="margin: 8px 0 0 52px; height: 4px; border-radius: 999px; background: #F0E7D8; overflow: hidden"><div style="width: {{a.pct}}; height: 100%; border-radius: 999px; background: {{a.bar}}"></div></div>
+              <div style="margin: 6px 0 0 52px; font-size: 12px; color: #7A6455">{{a.sub}}</div>
+            </div>
+          </sc-for>
+          <sc-if value="{{noAlerts}}" hint-placeholder-val="{{false}}">
+            <div style="padding: 14px 0 0; font-size: 14px; color: #7A6455">All tables are on track.</div>
+          </sc-if>
+
+          <div style="height: 1px; background: #F0E7D8; margin: 18px 0"></div>
+
+          <div style="display: flex; justify-content: space-between; align-items: baseline">
+            <div style="font-size: 11px; font-weight: 600; letter-spacing: 0.14em; color: #8A6A35">AT THE DOOR · 6 PARTIES</div>
+            <a href="Waitlist.dc.html" style="font-size: 13px; font-weight: 600; text-decoration: none">Waitlist</a>
+          </div>
+          <div aria-label="Party sizes in queue order" style="display: flex; gap: 8px; margin-top: 14px">
+            <sc-for list="{{doorQueue}}" as="q" hint-placeholder-count="6">
+              <span style="width: 34px; height: 34px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 600; background: {{q.bg}}; color: {{q.color}}; border: 1px solid {{q.border}}">{{q.size}}</span>
+            </sc-for>
+          </div>
+          <div style="margin-top: 14px; font-size: 14px"><strong style="font-weight: 600">Sharma, party of 4</strong> <span style="color: #7A6455">· waiting 14 min</span></div>
+          <div style="margin-top: 4px; font-size: 13px; font-weight: 500; color: {{nextColor}}">{{nextStatus}}</div>
+        </section>
+      </aside>
+    </div>
+  </main>
+  <sc-if value="{{camOpen}}" hint-placeholder-val="{{false}}">
+    <div style="position: fixed; inset: 0; z-index: 50; background: rgba(32, 22, 17, 0.62); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); display: flex; align-items: center; justify-content: center; padding: 24px; box-sizing: border-box">
+      <section role="dialog" aria-modal="true" aria-label="Live camera feed" style="width: 100%; max-width: 900px; background: #2A201B; color: #FFFFFF; border-radius: 22px; border: 1px solid rgba(230, 207, 161, 0.25); box-shadow: 0 30px 80px rgba(0, 0, 0, 0.45); padding: 20px; box-sizing: border-box">
+        <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px">
+          <div style="display: flex; align-items: center; gap: 10px">
+            <span style="display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: rgba(184, 90, 28, 0.25); color: #F3C9A6; font-size: 11px; font-weight: 700; letter-spacing: 0.08em"><span style="width: 7px; height: 7px; border-radius: 50%; background: #E0763A"></span>LIVE</span>
+            <h2 style="margin: 0; font-family: Fraunces, Georgia, serif; font-size: 20px; font-weight: 600">{{cam.name}}</h2>
+          </div>
+          <button onClick="{{closeCam}}" aria-label="Close camera view" style="width: 40px; height: 40px; border-radius: 50%; border: 1px solid rgba(230, 207, 161, 0.35); background: transparent; color: #FFFFFF; font-size: 18px; display: flex; align-items: center; justify-content: center"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
+        </div>
+        <div role="group" aria-label="Choose camera" style="display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px">
+          <sc-for list="{{cams}}" as="c" hint-placeholder-count="3">
+            <button onClick="{{c.pick}}" aria-pressed="{{c.pressed}}" style="min-height: 36px; padding: 0 14px; border-radius: 999px; border: 1px solid {{c.border}}; background: {{c.bg}}; color: #FFFFFF; font-size: 13px">{{c.name}}</button>
+          </sc-for>
+        </div>
+        <div style="position: relative; width: 100%; aspect-ratio: 16 / 9; margin-top: 14px; border-radius: 14px; overflow: hidden; background: #3A2C25">
+          <div aria-hidden="true" style="position: absolute; inset: 0; background: repeating-linear-gradient(0deg, rgba(255,255,255,0.025) 0 2px, transparent 2px 6px)"></div>
+          <div style="position: absolute; left: 12px; top: 10px; font-size: 11px; color: #E2D3BE; font-family: ui-monospace, Menlo, monospace">{{cam.code}} · 20:42:17</div>
+          <sc-for list="{{zones}}" as="z" hint-placeholder-count="6">
+            <div style="position: absolute; left: {{z.x}}; top: {{z.y}}; width: {{z.w}}; height: {{z.h}}; border: {{z.border}}; border-radius: 6px; background: {{z.bg}}">
+              <span style="position: absolute; left: 6px; top: 4px; padding: 1px 6px; border-radius: 4px; background: {{z.fill}}; color: {{z.text}}; font-size: 11px; font-weight: 700">{{z.label}}</span>
+            </div>
+          </sc-for>
+          <sc-for list="{{people}}" as="p" hint-placeholder-count="5">
+            <div style="position: absolute; left: {{p.x}}; top: {{p.y}}; width: {{p.w}}; height: {{p.h}}; border: 2px solid {{p.color}}; border-radius: 4px; background: {{p.bg}}">
+              <span style="position: absolute; left: -2px; top: -18px; padding: 1px 5px; border-radius: 3px; background: {{p.color}}; color: #2A201B; font-size: 10px; font-weight: 700; white-space: nowrap">{{p.tag}}</span>
+            </div>
+          </sc-for>
+        </div>
+        <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px">
+          <div style="display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: #E2D3BE">
+            <span style="display: inline-flex; align-items: center; gap: 6px"><span style="width: 12px; height: 12px; border: 2px solid #E6CFA1; border-radius: 3px"></span>Guest</span>
+            <span style="display: inline-flex; align-items: center; gap: 6px"><span style="width: 12px; height: 12px; border: 2px solid #9FC1D4; border-radius: 3px"></span>Staff</span>
+            <span style="display: inline-flex; align-items: center; gap: 6px"><span style="width: 12px; height: 12px; border: 2px dashed #E2D3BE; border-radius: 3px"></span>Table zone</span>
+          </div>
+          <div style="font-size: 12px; color: #C2AE98">Privacy view: people shown as boxes only. Nothing is recorded.</div>
+        </div>
+      </section>
+    </div>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1080}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { selected: 'T5', overrides: {}, camOpen: false, cam: 'c1' };
+  }
+  renderVals() {
+    const S = {
+      available: { fill: '#667A45', text: '#FFFFFF', label: 'Available', name: 'Available', short: 'Free' },
+      seated: { fill: '#CFAE6B', text: '#3B2A22', label: 'Seated, waiting to be greeted', name: 'Seated', short: 'Seated' },
+      eating: { fill: '#6F5444', text: '#FFFFFF', label: 'Eating', name: 'Eating', short: 'Eating' },
+      left: { fill: '#B3A89C', text: '#3B2A22', label: 'Guests left, 5-minute timer running', name: 'Guests left', short: 'Left' },
+      clean: { fill: '#B85A1C', text: '#FFFFFF', label: 'Needs cleaning', name: 'Needs cleaning', short: 'Clean' }
+    };
+    const ov = this.state.overrides;
+    // label, state, seats, x, y, short, guests, since, staff
+    const raw = [
+      ['T1', 'available', 2, 14, 20, 'Free', 0, '18 min', 'Unassigned'],
+      ['T2', 'eating', 2, 28, 20, '34m', 2, '34 min', 'Server 1'],
+      ['T3', 'seated', 4, 44, 21, '1:20', 3, '1 min 20 s', 'Server 3'],
+      ['T4', 'eating', 4, 61, 21, 'Full', 4, '48 min', 'Server 1'],
+      ['T5', 'clean', 4, 16, 51, '6:12', 0, '6 min 12 s', 'Server 2'],
+      ['T6', 'available', 2, 31, 51, 'Free', 0, '9 min', 'Unassigned'],
+      ['T7', 'eating', 4, 46, 51, '3/4', 3, '12 min', 'Server 3'],
+      ['T8', 'left', 4, 62, 51, '2:30', 0, '2 min 30 s', 'Unassigned'],
+      ['T9', 'eating', 2, 14, 80, 'Full', 2, '25 min', 'Server 4'],
+      ['T10', 'seated', 4, 28, 80, '3:05', 2, '3 min 5 s', 'Server 4'],
+      ['T11', 'available', 6, 58, 80, 'Free', 0, '30 min', 'Unassigned'],
+      ['T12', 'eating', 6, 76, 86, '4/6', 4, '40 min', 'Server 2']
+    ];
+    const size = (n) => (n <= 2 ? ['58px', '58px', '50%'] : n <= 4 ? ['74px', '74px', '18px'] : ['112px', '66px', '20px']);
+    const tables = raw.map((r) => {
+      const manual = ov[r[0]];
+      const stKey = manual || r[1];
+      const st = S[stKey];
+      const on = r[0] === this.state.selected;
+      const sz = size(r[2]);
+      return {
+        label: r[0], state: stKey, stateLabel: manual ? st.label + ' (set by manager)' : st.label, seats: r[2],
+        x: r[3] + '%', y: r[4] + '%', short: manual ? st.short : r[5],
+        guests: manual === 'available' ? 0 : r[6], since: manual ? 'just now' : r[7], staff: r[8],
+        fill: st.fill, text: st.text, w: sz[0], h: sz[1], r: sz[2],
+        initials: r[8] === 'Unassigned' ? '-' : 'S' + r[8].slice(-1),
+        shadow: on ? '0 0 0 3px #FFFDF9, 0 0 0 6px #3B2A22, 0 10px 22px rgba(59,42,34,0.25)' : '0 2px 4px rgba(59,42,34,0.12), 0 8px 18px rgba(59,42,34,0.10)',
+        pick: () => this.setState({ selected: r[0] })
+      };
+    });
+    const sel = tables.find((t) => t.label === this.state.selected) || tables[0];
+    const setState = (key) => this.setState({ overrides: Object.assign({}, ov, { [sel.label]: key }) });
+    const statusOptions = Object.keys(S).map((k) => ({
+      name: S[k].name, dot: S[k].fill, pressed: sel.state === k ? 'true' : 'false',
+      bg: sel.state === k ? 'rgba(230, 207, 161, 0.22)' : 'transparent',
+      border: sel.state === k ? '#E6CFA1' : 'rgba(230, 207, 161, 0.30)',
+      set: () => setState(k)
+    }));
+    const by = (l) => tables.find((t) => t.label === l).state;
+    const inUse = tables.filter((t) => t.state !== 'available').length;
+    const alerts = [];
+    tables.forEach((t) => {
+      if (t.state === 'clean') alerts.push({ table: t.label, title: 'Clear and reset', sub: 'Sent to ' + t.staff, time: t.since === 'just now' ? 'now' : '6:12', timeColor: '#B85A1C', pct: t.since === 'just now' ? '10%' : '100%', bar: '#B85A1C' });
+    });
+    tables.forEach((t) => {
+      if (t.state === 'seated' && t.label === 'T10') alerts.push({ table: 'T10', title: 'Greet the guests', sub: 'Over the 3 min target · Server 4 nearest', time: '3:05', timeColor: '#8A6A35', pct: '100%', bar: '#CFAE6B' });
+      if (t.state === 'left') alerts.push({ table: t.label, title: 'Guests stepped away', sub: 'Flags for cleaning at 5:00', time: t.since === 'just now' ? '0:00' : '2:30', timeColor: '#7A6455', pct: t.since === 'just now' ? '4%' : '50%', bar: '#B3A89C' });
+    });
+    const t5Free = by('T5') === 'available';
+    const CAMS = [
+      { id: 'c1', name: 'Camera 1 · Main Hall', code: 'CAM-01' },
+      { id: 'c2', name: 'Camera 2 · Window side', code: 'CAM-02' },
+      { id: 'c3', name: 'Camera 3 · Entrance', code: 'CAM-03' }
+    ];
+    const ZONES = {
+      c1: [['T5', 6, 52, 18, 30], ['T6', 28, 56, 14, 24], ['T7', 46, 50, 18, 30], ['T8', 68, 52, 18, 30], ['T9', 8, 14, 14, 24], ['T10', 30, 12, 18, 28]],
+      c2: [['T1', 8, 30, 16, 28], ['T2', 30, 30, 16, 28], ['T3', 52, 26, 18, 32], ['T4', 76, 26, 18, 32]],
+      c3: [['T11', 14, 40, 30, 34], ['T12', 56, 38, 30, 36]]
+    };
+    const PEOPLE = {
+      c1: [['Guest 14', 49, 46, 5, 18, 'g'], ['Guest 15', 55, 48, 5, 17, 'g'], ['Guest 16', 60, 52, 5, 17, 'g'], ['Guest 21', 11, 10, 5, 17, 'g'], ['Guest 22', 17, 12, 5, 16, 'g'], ['Staff 4', 34, 6, 5, 20, 's'], ['Guest 30', 33, 9, 5, 16, 'g']],
+      c2: [['Guest 3', 32, 24, 5, 17, 'g'], ['Guest 4', 37, 26, 5, 17, 'g'], ['Guest 7', 55, 20, 5, 18, 'g'], ['Guest 8', 61, 22, 5, 18, 'g'], ['Guest 9', 78, 20, 5, 18, 'g'], ['Staff 1', 70, 60, 5, 22, 's']],
+      c3: [['Guest 40', 60, 32, 5, 18, 'g'], ['Guest 41', 66, 34, 5, 18, 'g'], ['Guest 42', 72, 33, 5, 18, 'g'], ['Guest 43', 78, 35, 5, 18, 'g']]
+    };
+    const camKey = this.state.cam;
+    const cam = CAMS.find((c) => c.id === camKey);
+    const cams = CAMS.map((c) => ({ name: c.name, pressed: c.id === camKey ? 'true' : 'false', bg: c.id === camKey ? 'rgba(230, 207, 161, 0.22)' : 'transparent', border: c.id === camKey ? '#E6CFA1' : 'rgba(230, 207, 161, 0.30)', pick: () => this.setState({ cam: c.id }) }));
+    const zones = ZONES[camKey].map((z) => {
+      const t = tables.find((x) => x.label === z[0]);
+      const hot = z[0] === sel.label;
+      return { label: z[0], x: z[1] + '%', y: z[2] + '%', w: z[3] + '%', h: z[4] + '%', fill: t.fill, text: t.text,
+        border: hot ? '3px solid #E6CFA1' : '2px dashed rgba(226, 211, 190, 0.7)', bg: hot ? 'rgba(230, 207, 161, 0.12)' : 'transparent' };
+    });
+    const people = PEOPLE[camKey].map((p) => ({ tag: p[0], x: p[1] + '%', y: p[2] + '%', w: p[3] + '%', h: p[4] + '%', color: p[5] === 's' ? '#9FC1D4' : '#E6CFA1', bg: p[5] === 's' ? 'rgba(159, 193, 212, 0.10)' : 'rgba(230, 207, 161, 0.10)' }));
+    const camFor = (label) => (['T1', 'T2', 'T3', 'T4'].indexOf(label) >= 0 ? 'c2' : ['T11', 'T12'].indexOf(label) >= 0 ? 'c3' : 'c1');
+    return {
+      camOpen: this.state.camOpen, cam, cams, zones, people,
+      openCam: () => this.setState({ camOpen: true }),
+      openCamSel: () => this.setState({ camOpen: true, cam: camFor(sel.label) }),
+      closeCam: () => this.setState({ camOpen: false }),
+      tables, sel, alerts, statusOptions,
+      occupancy: Math.round((inUse / tables.length) * 100) + '%',
+      attentionLine: alerts.length === 0 ? 'Every table is on track.' : alerts.length === 1 ? '1 table needs attention right now.' : alerts.length + ' tables need attention right now.',
+      nextStatus: t5Free ? 'T5 is ready · SMS sent' : 'Gets T5 once it is cleared',
+      nextColor: t5Free ? '#667A45' : '#8A6A35',
+      noAlerts: alerts.length === 0,
+      doorQueue: [4, 2, 6, 3, 2, 2].map((n, i) => ({ size: n, bg: i === 0 ? '#3B2A22' : '#FFFDF9', color: i === 0 ? '#FFFFFF' : '#3B2A22', border: i === 0 ? '#3B2A22' : '#E6CFA1' })),
+      clearLabel: sel.state === 'available' ? 'Table is clear' : 'Clear table (set to Available)',
+      clearTable: () => setState('available')
+    };
+  }
+}
+</script>
+</body>
+</html>
