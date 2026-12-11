@@ -3,13 +3,12 @@ import { Link } from 'react-router-dom';
 import Header from '../components/Header';
 import CameraFeed from '../components/CameraFeed';
 import {
-  loadAiResults,
-  loadCameras,
   loadFloorTables,
   saveAiResults,
   saveFloorTables,
 } from '../utils/cameraStore';
 import { scanCameraZones } from '../utils/aiScanner';
+import { useLiveCamera } from '../context/useLiveCamera';
 
 const STATES = {
   available: { fill: '#667A45', text: '#FFFFFF', label: 'Available', name: 'Available', short: 'Free' },
@@ -26,7 +25,6 @@ const PEOPLE = {
   c2:[['Guest 3',32,24,5,17,'g'],['Guest 4',37,26,5,17,'g'],['Guest 7',55,20,5,18,'g'],['Guest 8',61,22,5,18,'g'],['Guest 9',78,20,5,18,'g'],['Staff 1',70,60,5,22,'s']],
   c3:[['Guest 40',60,32,5,18,'g'],['Guest 41',66,34,5,18,'g'],['Guest 42',72,33,5,18,'g'],['Guest 43',78,35,5,18,'g']],
 };
-const camFor = (label) => ['T1','T2','T3','T4'].includes(label) ? 'c2' : ['T11','T12'].includes(label) ? 'c3' : 'c1';
 
 const LEGEND = [
   ['#667A45','Available'],['#CFAE6B','Seated'],['#6F5444','Eating'],['#B3A89C','Guests left'],['#B85A1C','Needs cleaning'],
@@ -35,16 +33,26 @@ const LEGEND = [
 const clamp = (val, min, max) => Math.max(min, Math.min(max, val));
 
 export default function Main() {
+  const {
+    aiResults,
+    aiPeople: liveAiPeople,
+    aiBusy: liveAiBusy,
+    aiStatus: liveAiStatus,
+    cameras,
+    liveStream,
+    activeCamId,
+    runAiScan: runGlobalAiScan,
+  } = useLiveCamera();
+
   const [floorTables, setFloorTables] = useState(() => loadFloorTables());
   const [selected, setSelected] = useState('T5');
   const [overrides, setOverrides] = useState({});
   const [editLayout, setEditLayout] = useState(false);
   const [camOpen, setCamOpen] = useState(false);
-  const [cam, setCam] = useState(() => loadCameras()[0]?.id || 'c1');
+  const [cam, setCam] = useState(() => activeCamId || cameras[0]?.id || 'c1');
 
-  // AI scan state inside Live Cameras modal
+  // Local AI scan state for non-active cameras inside Live Cameras modal
   const mediaElRef = useRef(null);
-  const [aiResults, setAiResults] = useState(() => loadAiResults());
   const [aiPeople, setAiPeople] = useState([]);
   const [aiBusy, setAiBusy] = useState(false);
   const [aiMsg, setAiMsg] = useState('');
@@ -77,6 +85,15 @@ export default function Main() {
       window.removeEventListener('pointerup', onUp);
     };
   }, []);
+
+  const findCamForTable = (label) => {
+    const liveMatch = cameras.find(
+      (c) => c.type !== 'mock' && c.zones?.some((z) => z.label === label)
+    );
+    if (liveMatch) return liveMatch.id;
+    const anyMatch = cameras.find((c) => c.zones?.some((z) => z.label === label));
+    return anyMatch?.id || activeCamId || cameras[0]?.id || 'c1';
+  };
 
   const tables = floorTables.map((r) => {
     const manual = overrides[r.label];
@@ -126,7 +143,15 @@ export default function Main() {
   });
 
   const sel = tables.find((t) => t.label === selected) || tables[0];
+  const hasManualOverride = Boolean(overrides[sel.label]);
   const setTableState = (key) => setOverrides((ov) => ({ ...ov, [sel.label]: key }));
+  const clearManualOverride = () =>
+    setOverrides((ov) => {
+      const next = { ...ov };
+      delete next[sel.label];
+      return next;
+    });
+
   const inUse = tables.filter((t) => t.state !== 'available').length;
 
   const alerts = [];
@@ -138,12 +163,16 @@ export default function Main() {
     if (t.state === 'left') alerts.push({ table:t.label, title:'Guests stepped away', sub:'Flags for cleaning at 5:00', time:t.since==='just now'?'0:00':'2:30', timeColor:'#7A6455', pct:t.since==='just now'?'4%':'50%', bar:'#B3A89C' });
   });
 
-  const t5Free = (overrides['T5'] || 'clean') === 'available';
+  const t5Free = tables.find((t) => t.label === 'T5')?.state === 'available';
   const occupancy = Math.round((inUse / tables.length) * 100) + '%';
   const doorQueue = [4,2,6,3,2,2];
 
-  const cameras = loadCameras();
   const camObj = cameras.find((c) => c.id === cam) || cameras[0];
+  const isActiveLiveCam = camObj?.id === activeCamId && camObj?.type !== 'mock';
+  const modalAiPeople = isActiveLiveCam ? liveAiPeople : aiPeople;
+  const modalAiBusy = isActiveLiveCam ? liveAiBusy : aiBusy;
+  const modalAiMsg = isActiveLiveCam ? liveAiStatus : aiMsg;
+
   const zones = (camObj?.zones || []).map((z) => {
     const t = tables.find((x) => x.label === z.label);
     const hot = z.label === sel.label;
@@ -162,7 +191,7 @@ export default function Main() {
           color: p[5] === 's' ? '#9FC1D4' : '#E6CFA1',
           bg: p[5] === 's' ? 'rgba(159,193,212,0.10)' : 'rgba(230,207,161,0.10)',
         }))
-      : aiPeople.map((p) => ({
+      : modalAiPeople.map((p) => ({
           tag: p.tag, x: p.x + '%', y: p.y + '%', w: p.w + '%', h: p.h + '%',
           color: '#E6CFA1', bg: 'rgba(230,207,161,0.12)',
         }));
@@ -176,13 +205,16 @@ export default function Main() {
       setAiMsg('Select a PC/USB camera or live stream to scan.');
       return;
     }
+    if (isActiveLiveCam) {
+      await runGlobalAiScan();
+      return;
+    }
     setAiBusy(true);
     setAiMsg('Scanning camera...');
     try {
       const res = await scanCameraZones(mediaElRef.current, camObj.zones);
       setAiPeople(res.people);
-      const merged = saveAiResults(res.countsByTable);
-      setAiResults(merged);
+      saveAiResults(res.countsByTable);
       setAiMsg(`Detected ${res.people.length} ${res.people.length === 1 ? 'person' : 'people'}`);
     } catch (err) {
       setAiMsg(err?.message || 'AI scan failed.');
@@ -236,7 +268,13 @@ export default function Main() {
                 >
                   {editLayout ? 'Done editing' : 'Edit layout'}
                 </button>
-                <button onClick={() => setCamOpen(true)} style={{minHeight:40,padding:'0 16px',borderRadius:999,border:'1px solid #3B2A22',background:'#3B2A22',color:'#FFFFFF',fontSize:13,fontWeight:600,display:'inline-flex',alignItems:'center',gap:8}}>
+                <button
+                  onClick={() => {
+                    setCam(activeCamId || cameras[0]?.id || 'c1');
+                    setCamOpen(true);
+                  }}
+                  style={{minHeight:40,padding:'0 16px',borderRadius:999,border:'1px solid #3B2A22',background:'#3B2A22',color:'#FFFFFF',fontSize:13,fontWeight:600,display:'inline-flex',alignItems:'center',gap:8}}
+                >
                   <svg aria-hidden width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"><path d="M15 10l5-3v10l-5-3"/><rect x="3" y="6" width="12" height="12" rx="2"/></svg>
                   Live cameras
                 </button>
@@ -303,7 +341,7 @@ export default function Main() {
               <div style={{display:'flex',alignItems:'center',gap:10,marginTop:14,fontSize:13,color:'#E2D3BE'}}>
                 <span style={{width:28,height:28,borderRadius:'50%',background:'rgba(230,207,161,0.22)',color:'#E6CFA1',display:'flex',alignItems:'center',justifyContent:'center',fontSize:11,fontWeight:700}}>{sel.initials}</span>
                 {sel.staff}
-                <button onClick={() => { setCam(camFor(sel.label)); setCamOpen(true); }} style={{marginLeft:'auto',minHeight:36,padding:'0 12px',borderRadius:999,border:'1px solid rgba(230,207,161,0.45)',background:'transparent',color:'#E6CFA1',fontSize:12,fontWeight:600}}>View on camera</button>
+                <button onClick={() => { setCam(findCamForTable(sel.label)); setCamOpen(true); }} style={{marginLeft:'auto',minHeight:36,padding:'0 12px',borderRadius:999,border:'1px solid rgba(230,207,161,0.45)',background:'transparent',color:'#E6CFA1',fontSize:12,fontWeight:600}}>View on camera</button>
               </div>
               <div style={{marginTop:18,borderTop:'1px solid rgba(230,207,161,0.25)',paddingTop:14}}>
                 <div style={{fontSize:11,letterSpacing:'0.1em',color:'#C2AE98'}}>MANAGER OVERRIDE</div>
@@ -325,6 +363,14 @@ export default function Main() {
                 <button onClick={() => setTableState('available')} style={{marginTop:14,width:'100%',minHeight:46,border:'none',borderRadius:12,background:'#E6CFA1',color:'#3B2A22',fontSize:14,fontWeight:700}}>
                   {sel.state==='available' ? 'Table is clear' : 'Clear table (set to Available)'}
                 </button>
+                {hasManualOverride && (
+                  <button
+                    onClick={clearManualOverride}
+                    style={{marginTop:8,width:'100%',minHeight:38,border:'1px solid rgba(230,207,161,0.45)',borderRadius:12,background:'transparent',color:'#E6CFA1',fontSize:13,fontWeight:600}}
+                  >
+                    Resume live AI status
+                  </button>
+                )}
                 <div style={{fontSize:11,color:'#C2AE98',marginTop:8,textAlign:'center'}}>Manual changes are logged with your name and time.</div>
               </div>
             </section>
@@ -377,8 +423,8 @@ export default function Main() {
                 <h2 style={{margin:0,fontFamily:'Fraunces,Georgia,serif',fontSize:20,fontWeight:600}}>{camObj?.name}</h2>
               </div>
               <div style={{display:'flex',alignItems:'center',gap:10}}>
-                <button onClick={runLiveAiScan} disabled={aiBusy} style={{minHeight:36,padding:'0 14px',borderRadius:999,border:'1px solid #667A45',background:'#667A45',color:'#FFFFFF',fontSize:12,fontWeight:600}}>
-                  {aiBusy ? 'Scanning...' : 'AI Scan Tables'}
+                <button onClick={runLiveAiScan} disabled={modalAiBusy} style={{minHeight:36,padding:'0 14px',borderRadius:999,border:'1px solid #667A45',background:'#667A45',color:'#FFFFFF',fontSize:12,fontWeight:600}}>
+                  {modalAiBusy ? 'Scanning...' : 'AI Scan Tables'}
                 </button>
                 <button onClick={() => setCamOpen(false)} aria-label="Close camera view" style={{width:40,height:40,borderRadius:'50%',border:'1px solid rgba(230,207,161,0.35)',background:'transparent',color:'#FFFFFF',fontSize:18,display:'flex',alignItems:'center',justifyContent:'center'}}>
                   <svg aria-hidden width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
@@ -394,9 +440,13 @@ export default function Main() {
               ))}
             </div>
             <div style={{position:'relative',width:'100%',aspectRatio:'16/9',marginTop:14,borderRadius:14,overflow:'hidden',background:'#3A2C25'}}>
-              <CameraFeed camera={camObj} onMediaReady={handleMediaReady} />
+              <CameraFeed
+                camera={camObj}
+                onMediaReady={handleMediaReady}
+                sharedStream={camObj?.id === activeCamId ? liveStream : null}
+              />
               <div style={{position:'absolute',left:12,top:10,zIndex:2,padding:'2px 8px',borderRadius:6,background:'rgba(42,32,27,0.72)',fontSize:11,color:'#E2D3BE',fontFamily:'ui-monospace,Menlo,monospace'}}>
-                {camObj?.code} · {aiMsg || (camObj?.type==='device'?'LIVE PC/USB':'20:42:17')}
+                {camObj?.code} · {modalAiMsg || (camObj?.type==='device'?'LIVE PC/USB':'20:42:17')}
               </div>
               {zones.map(z => (
                 <div key={z.label} style={{position:'absolute',zIndex:2,left:z.x,top:z.y,width:z.w,height:z.h,border:z.border,borderRadius:6,background:z.bg}}>

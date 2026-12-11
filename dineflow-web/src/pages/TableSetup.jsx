@@ -1,22 +1,35 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Header from '../components/Header';
 import CameraFeed from '../components/CameraFeed';
-import {
-  listVideoDevices,
-  loadCameras,
-  saveAiResults,
-  saveCameras,
-} from '../utils/cameraStore';
-import { scanCameraZones } from '../utils/aiScanner';
+import { listVideoDevices } from '../utils/cameraStore';
+import { useLiveCamera } from '../context/useLiveCamera';
 
 const clamp = (val, min, max) => Math.max(min, Math.min(max, val));
 
-export default function TableSetup() {
-  const [cameras, setCameras] = useState(() => loadCameras());
-  const [camId, setCamId] = useState(() => loadCameras()[0]?.id || 'c1');
-  const currentCam = cameras.find((c) => c.id === camId) || cameras[0];
+// Persists last selected zone per camera even when switching between Floor map and Table setup
+const lastSelectedByCam = {};
 
-  const [selectedId, setSelectedId] = useState(() => currentCam?.zones[0]?.id || '');
+export default function TableSetup() {
+  const {
+    cameras,
+    persistCameras,
+    activeCam: currentCam,
+    selectCamera: setCamId,
+    autoScan,
+    setAutoScan,
+    aiBusy,
+    aiPeople,
+    aiResults: aiCounts,
+    aiStatus,
+    liveStream,
+    runAiScan,
+  } = useLiveCamera();
+
+  const [selectedId, setSelectedId] = useState(() => {
+    const remembered = currentCam?.id ? lastSelectedByCam[currentCam.id] : '';
+    const found = currentCam?.zones.find((z) => z.id === remembered);
+    return found?.id || currentCam?.zones[0]?.id || '';
+  });
   const sel = currentCam?.zones.find((z) => z.id === selectedId) || currentCam?.zones[0] || null;
 
   const [editLabel, setEditLabel] = useState(sel?.label || '');
@@ -26,14 +39,6 @@ export default function TableSetup() {
   // Drag / resize state on camera frame
   const stageRef = useRef(null);
   const dragRef = useRef(null);
-
-  // AI scan state
-  const mediaElRef = useRef(null);
-  const [aiBusy, setAiBusy] = useState(false);
-  const [autoScan, setAutoScan] = useState(false);
-  const [aiPeople, setAiPeople] = useState([]);
-  const [aiCounts, setAiCounts] = useState({});
-  const [aiStatus, setAiStatus] = useState('');
 
   // Add Camera Modal state
   const [addCamOpen, setAddCamOpen] = useState(false);
@@ -45,29 +50,22 @@ export default function TableSetup() {
   const [deviceError, setDeviceError] = useState('');
   const [scanning, setScanning] = useState(false);
 
-  const persistCameras = useCallback((next) => {
-    setCameras(next);
-    saveCameras(next);
-  }, []);
-
   const currentCamId = currentCam?.id;
 
   const updateZoneRect = useCallback(
     (zoneId, patch) => {
-      setCameras((prev) => {
-        const next = prev.map((c) =>
+      persistCameras((prev) =>
+        prev.map((c) =>
           c.id === currentCamId
             ? {
                 ...c,
                 zones: c.zones.map((z) => (z.id === zoneId ? { ...z, ...patch } : z)),
               }
             : c
-        );
-        saveCameras(next);
-        return next;
-      });
+        )
+      );
     },
-    [currentCamId]
+    [currentCamId, persistCameras]
   );
 
   // Pointer drag/resize handlers
@@ -103,35 +101,6 @@ export default function TableSetup() {
       window.removeEventListener('pointerup', onUp);
     };
   }, [updateZoneRect]);
-
-  const runAiScan = useCallback(async () => {
-    if (!currentCam || currentCam.type === 'mock') {
-      setAiStatus('Connect a PC/USB webcam or live stream first to run AI scan.');
-      return;
-    }
-    setAiBusy(true);
-    setAiStatus('Running AI person detection...');
-    try {
-      const res = await scanCameraZones(mediaElRef.current, currentCam.zones);
-      setAiPeople(res.people);
-      setAiCounts(res.countsByTable);
-      saveAiResults(res.countsByTable);
-      const total = res.people.length;
-      setAiStatus(`AI scanned: ${total} ${total === 1 ? 'person' : 'people'} detected`);
-    } catch (err) {
-      setAiStatus(err?.message || 'AI scan failed.');
-    } finally {
-      setAiBusy(false);
-    }
-  }, [currentCam]);
-
-  useEffect(() => {
-    if (!autoScan) return;
-    const id = setInterval(() => {
-      if (!aiBusy) runAiScan();
-    }, 2000);
-    return () => clearInterval(id);
-  }, [autoScan, aiBusy, runAiScan]);
 
   const scanDevices = async (requestPermission = true) => {
     setScanning(true);
@@ -171,21 +140,30 @@ export default function TableSetup() {
     setSelectedId(z.id);
     setEditLabel(z.label);
     setEditSeats(z.seats);
+    if (currentCam?.id) {
+      lastSelectedByCam[currentCam.id] = z.id;
+    }
     setSavedMsg('');
   };
 
   const handleCamChange = (nextCamId) => {
+    if (currentCam?.id && sel?.id) {
+      lastSelectedByCam[currentCam.id] = sel.id;
+    }
     setCamId(nextCamId);
-    setAutoScan(false);
-    setAiPeople([]);
-    setAiCounts({});
-    setAiStatus('');
+
     const nextCam = cameras.find((c) => c.id === nextCamId);
-    const first = nextCam?.zones[0];
-    if (first) {
-      setSelectedId(first.id);
-      setEditLabel(first.label);
-      setEditSeats(first.seats);
+    const rememberedId = lastSelectedByCam[nextCamId];
+    const targetZone =
+      nextCam?.zones.find((z) => z.id === rememberedId) ||
+      nextCam?.zones.find((z) => z.label === sel?.label) ||
+      nextCam?.zones[0];
+
+    if (targetZone) {
+      setSelectedId(targetZone.id);
+      setEditLabel(targetZone.label);
+      setEditSeats(targetZone.seats);
+      lastSelectedByCam[nextCamId] = targetZone.id;
     } else {
       setSelectedId('');
       setEditLabel('');
@@ -213,9 +191,11 @@ export default function TableSetup() {
   };
 
   const handleAddTable = () => {
-    const total = cameras.reduce((acc, c) => acc + c.zones.length, 0);
-    const nextLabel = `T${total + 1}`;
-    const newZone = { id: nextLabel, label: nextLabel, x: 38, y: 36, w: 22, h: 26, seats: 4 };
+    const existingLabels = new Set(cameras.flatMap((c) => c.zones.map((z) => z.label)));
+    let num = 1;
+    while (existingLabels.has(`T${num}`)) num += 1;
+    const nextLabel = `T${num}`;
+    const newZone = { id: `zone-${Date.now()}`, label: nextLabel, x: 38, y: 36, w: 22, h: 26, seats: 4 };
     const next = cameras.map((c) =>
       c.id === currentCam.id ? { ...c, zones: [...c.zones, newZone] } : c
     );
@@ -223,6 +203,7 @@ export default function TableSetup() {
     setSelectedId(newZone.id);
     setEditLabel(newZone.label);
     setEditSeats(newZone.seats);
+    if (currentCam?.id) lastSelectedByCam[currentCam.id] = newZone.id;
     setSavedMsg(`Added ${nextLabel} to ${currentCam.name}`);
   };
 
@@ -237,6 +218,7 @@ export default function TableSetup() {
     setSelectedId(first ? first.id : '');
     setEditLabel(first ? first.label : '');
     setEditSeats(first ? first.seats : 4);
+    if (currentCam?.id) lastSelectedByCam[currentCam.id] = first ? first.id : '';
     setSavedMsg(`Removed ${sel.label}`);
   };
 
@@ -250,6 +232,16 @@ export default function TableSetup() {
         ? chosenDev?.label || `USB / PC Camera ${cameras.length + 1}`
         : `IP Camera ${cameras.length + 1}`;
 
+    const initialZone = {
+      id: `zone-${Date.now()}`,
+      label: sel?.label || 'T1',
+      x: 25,
+      y: 30,
+      w: 24,
+      h: 30,
+      seats: sel?.seats || 4,
+    };
+
     const newCam = {
       id,
       name: (newCamName || '').trim() || fallbackName,
@@ -257,28 +249,25 @@ export default function TableSetup() {
       type: camSourceType,
       deviceId: camSourceType === 'device' ? selectedDeviceId : '',
       streamUrl: camSourceType === 'stream' ? (newStreamUrl || '').trim() : '',
-      zones: [{ id: `T${cameras.length + 1}-1`, label: `T${cameras.length * 4 + 1}`, x: 25, y: 30, w: 24, h: 30, seats: 4 }],
+      zones: [initialZone],
     };
 
     const next = [...cameras, newCam];
     persistCameras(next);
     setCamId(newCam.id);
-    setSelectedId(newCam.zones[0].id);
-    setEditLabel(newCam.zones[0].label);
-    setEditSeats(newCam.zones[0].seats);
+    setSelectedId(initialZone.id);
+    setEditLabel(initialZone.label);
+    setEditSeats(initialZone.seats);
+    lastSelectedByCam[newCam.id] = initialZone.id;
     setAddCamOpen(false);
     setNewCamName('');
     setNewStreamUrl('');
     setSavedMsg(`Added ${newCam.name}`);
   };
 
-  const handleMediaReady = useCallback((el) => {
-    mediaElRef.current = el;
-  }, []);
-
   return (
     <div style={{ display: 'flex', flexDirection: 'column', minHeight: '100vh', fontFamily: 'Inter,system-ui,sans-serif' }}>
-      <Header />
+      <Header/>
       <main style={{ flexGrow: 1, width: '100%', maxWidth: 1320, margin: '0 auto', padding: 32, boxSizing: 'border-box', display: 'flex', flexDirection: 'column', gap: 20 }}>
         <header style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'flex-end', gap: 12 }}>
           <div>
@@ -374,7 +363,7 @@ export default function TableSetup() {
               ref={stageRef}
               style={{ position: 'relative', width: '100%', aspectRatio: '16/9', background: '#3A2C25', borderRadius: 10, overflow: 'hidden', touchAction: 'none', userSelect: 'none' }}
             >
-              <CameraFeed camera={currentCam} onMediaReady={handleMediaReady} />
+              <CameraFeed camera={currentCam} sharedStream={liveStream} />
               <div style={{ position: 'absolute', left: 12, top: 10, zIndex: 2, padding: '2px 8px', borderRadius: 6, background: 'rgba(42,32,27,0.72)', fontSize: 12, color: '#EBDDC8' }}>
                 {currentCam?.code} · {currentCam?.type === 'device' ? 'LIVE PC/USB FEED' : currentCam?.type === 'stream' ? 'LIVE STREAM' : 'live view (placeholder)'}
               </div>
@@ -495,11 +484,31 @@ export default function TableSetup() {
               <>
                 <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 13, fontWeight: 600 }}>
                   Table label
-                  <input type="text" value={editLabel} onChange={(e) => setEditLabel(e.target.value)} style={{ minHeight: 40, padding: '0 12px', border: '1px solid #DCCDB5', borderRadius: 8, fontSize: 14, fontFamily: 'inherit' }} />
+                  <input
+                    type="text"
+                    value={editLabel}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setEditLabel(val);
+                      if (val.trim()) updateZoneRect(sel.id, { label: val.trim() });
+                    }}
+                    style={{ minHeight: 40, padding: '0 12px', border: '1px solid #DCCDB5', borderRadius: 8, fontSize: 14, fontFamily: 'inherit' }}
+                  />
                 </label>
                 <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 13, fontWeight: 600 }}>
                   Seats
-                  <input type="number" min={1} max={20} value={editSeats} onChange={(e) => setEditSeats(e.target.value)} style={{ minHeight: 40, padding: '0 12px', border: '1px solid #DCCDB5', borderRadius: 8, fontSize: 14, fontFamily: 'inherit' }} />
+                  <input
+                    type="number"
+                    min={1}
+                    max={20}
+                    value={editSeats}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setEditSeats(val);
+                      updateZoneRect(sel.id, { seats: Math.max(1, Number(val) || sel.seats) });
+                    }}
+                    style={{ minHeight: 40, padding: '0 12px', border: '1px solid #DCCDB5', borderRadius: 8, fontSize: 14, fontFamily: 'inherit' }}
+                  />
                 </label>
 
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>

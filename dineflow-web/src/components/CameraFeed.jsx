@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 
-export default function CameraFeed({ camera, onMediaReady }) {
+export default function CameraFeed({ camera, onMediaReady, sharedStream }) {
   const videoRef = useRef(null);
   const imgRef = useRef(null);
   const [errorInfo, setErrorInfo] = useState({ camKey: '', message: '' });
@@ -13,6 +13,13 @@ export default function CameraFeed({ camera, onMediaReady }) {
   useEffect(() => {
     let stream = null;
     let cancelled = false;
+    if (camType === 'device' && sharedStream) {
+      if (videoRef.current) {
+        videoRef.current.srcObject = sharedStream;
+        if (onMediaReady) onMediaReady(videoRef.current);
+      }
+      return;
+    }
 
     if (camType !== 'device') {
       if (videoRef.current) videoRef.current.srcObject = null;
@@ -65,7 +72,7 @@ export default function CameraFeed({ camera, onMediaReady }) {
         stream.getTracks().forEach((t) => t.stop());
       }
     };
-  }, [camKey, camType, deviceId, onMediaReady]);
+  }, [camKey, camType, deviceId, onMediaReady, sharedStream]);
 
   if (!camera) return null;
 
