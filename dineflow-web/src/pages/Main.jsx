@@ -2,11 +2,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import Header from '../components/Header';
 import CameraFeed from '../components/CameraFeed';
-import {
-  loadFloorTables,
-  saveAiResults,
-  saveFloorTables,
-} from '../utils/cameraStore';
 import { scanCameraZones } from '../utils/aiScanner';
 import { useLiveCamera } from '../context/useLiveCamera';
 
@@ -14,7 +9,7 @@ const STATES = {
   available: { fill: '#667A45', text: '#FFFFFF', label: 'Available', name: 'Available', short: 'Free' },
   seated:    { fill: '#CFAE6B', text: '#3B2A22', label: 'Seated, waiting to be greeted', name: 'Seated', short: 'Seated' },
   eating:    { fill: '#6F5444', text: '#FFFFFF', label: 'Eating', name: 'Eating', short: 'Eating' },
-  left:      { fill: '#B3A89C', text: '#3B2A22', label: 'Guests left, 5-minute timer running', name: 'Guests left', short: 'Left' },
+  left:      { fill: '#B3A89C', text: '#3B2A22', label: 'Guests left', name: 'Guests left', short: 'Left' },
   clean:     { fill: '#B85A1C', text: '#FFFFFF', label: 'Needs cleaning', name: 'Needs cleaning', short: 'Clean' },
 };
 
@@ -34,22 +29,40 @@ const clamp = (val, min, max) => Math.max(min, Math.min(max, val));
 
 export default function Main() {
   const {
+    cameras,
+    floorTables,
+    persistFloorTables,
+    setTableHolder,
+    waitlistParties,
+    overrides,
+    setTableOverride,
+    clearTableOverride,
     aiResults,
+    aiBuffers,
+    nowTs,
+    leaveBufferMs,
     aiPeople: liveAiPeople,
     aiBusy: liveAiBusy,
     aiStatus: liveAiStatus,
-    cameras,
     liveStream,
     activeCamId,
     runAiScan: runGlobalAiScan,
+    applyAiCounts,
   } = useLiveCamera();
 
-  const [floorTables, setFloorTables] = useState(() => loadFloorTables());
   const [selected, setSelected] = useState('T5');
-  const [overrides, setOverrides] = useState({});
+  const [holderInput, setHolderInput] = useState(() => {
+    const t = floorTables.find((x) => x.label === 'T5');
+    return t?.holder || '';
+  });
+  const [holderSavedMsg, setHolderSavedMsg] = useState('');
   const [editLayout, setEditLayout] = useState(false);
   const [camOpen, setCamOpen] = useState(false);
   const [cam, setCam] = useState(() => activeCamId || cameras[0]?.id || 'c1');
+
+  // 2-second hover preview state
+  const [hoverPreview, setHoverPreview] = useState(null);
+  const hoverTimerRef = useRef(null);
 
   // Local AI scan state for non-active cameras inside Live Cameras modal
   const mediaElRef = useRef(null);
@@ -69,11 +82,9 @@ export default function Main() {
       const rect = el.getBoundingClientRect();
       const nx = clamp(Math.round(((e.clientX - rect.left) / rect.width) * 100), 6, 94);
       const ny = clamp(Math.round(((e.clientY - rect.top) / rect.height) * 100), 8, 92);
-      setFloorTables((prev) => {
-        const next = prev.map((t) => (t.label === d.label ? { ...t, x: nx, y: ny } : t));
-        saveFloorTables(next);
-        return next;
-      });
+      persistFloorTables((prev) =>
+        prev.map((t) => (t.label === d.label ? { ...t, x: nx, y: ny } : t))
+      );
     };
     const onUp = () => {
       dragTableRef.current = null;
@@ -84,12 +95,19 @@ export default function Main() {
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
     };
+  }, [persistFloorTables]);
+
+  useEffect(() => {
+    return () => {
+      if (hoverTimerRef.current) clearTimeout(hoverTimerRef.current);
+    };
   }, []);
 
+  const findRecordingCamera = (label) =>
+    cameras.find((c) => c.type !== 'mock' && c.zones?.some((z) => z.label === label)) || null;
+
   const findCamForTable = (label) => {
-    const liveMatch = cameras.find(
-      (c) => c.type !== 'mock' && c.zones?.some((z) => z.label === label)
-    );
+    const liveMatch = findRecordingCamera(label);
     if (liveMatch) return liveMatch.id;
     const anyMatch = cameras.find((c) => c.zones?.some((z) => z.label === label));
     return anyMatch?.id || activeCamId || cameras[0]?.id || 'c1';
@@ -98,14 +116,24 @@ export default function Main() {
   const tables = floorTables.map((r) => {
     const manual = overrides[r.label];
     const aiCount = aiResults[r.label];
+    const buffer = aiBuffers[r.label];
+    const remainingMs = buffer?.leftAt ? leaveBufferMs - (nowTs - buffer.leftAt) : 0;
+    const inLeaveBuffer = !manual && aiCount === 0 && remainingMs > 0;
+
     let stKey = manual || r.state;
     let guests = manual === 'available' ? 0 : r.guests;
     let short = manual ? STATES[stKey].short : r.short;
     let since = manual ? 'just now' : r.since;
+    let leaveCountdown = 0;
 
     if (!manual && typeof aiCount === 'number') {
       guests = aiCount;
-      if (aiCount === 0) {
+      if (inLeaveBuffer) {
+        leaveCountdown = Math.max(1, Math.ceil(remainingMs / 1000));
+        stKey = 'left';
+        short = `${leaveCountdown}s`;
+        since = `Free in ${leaveCountdown}s`;
+      } else if (aiCount === 0) {
         stKey = 'available';
         short = 'Free';
         since = 'AI scan';
@@ -122,17 +150,29 @@ export default function Main() {
 
     const st = STATES[stKey];
     const sz = tableSize(r.seats);
+    const stateLabel = manual
+      ? st.label + ' (set by manager)'
+      : inLeaveBuffer
+        ? `Guests left · free in ${leaveCountdown}s (AI)`
+        : typeof aiCount === 'number'
+          ? st.label + ' (AI)'
+          : st.label;
+
     return {
       label: r.label,
       state: stKey,
-      stateLabel: manual ? st.label + ' (set by manager)' : typeof aiCount === 'number' ? st.label + ' (AI)' : st.label,
+      stateLabel,
       seats: r.seats,
+      rawX: r.x,
+      rawY: r.y,
       x: r.x + '%',
       y: r.y + '%',
       short,
       guests,
       since,
       staff: r.staff,
+      holder: r.holder || '',
+      leaveCountdown,
       fill: st.fill,
       text: st.text,
       w: sz[0],
@@ -144,13 +184,41 @@ export default function Main() {
 
   const sel = tables.find((t) => t.label === selected) || tables[0];
   const hasManualOverride = Boolean(overrides[sel.label]);
-  const setTableState = (key) => setOverrides((ov) => ({ ...ov, [sel.label]: key }));
-  const clearManualOverride = () =>
-    setOverrides((ov) => {
-      const next = { ...ov };
-      delete next[sel.label];
-      return next;
-    });
+  const setTableState = (key) => setTableOverride(sel.label, key);
+
+  const selectTable = (t) => {
+    setSelected(t.label);
+    setHolderInput(t.holder || '');
+    setHolderSavedMsg('');
+  };
+
+  const handleSaveHolder = (e) => {
+    e.preventDefault();
+    setTableHolder(sel.label, holderInput);
+    setHolderSavedMsg(holderInput.trim() ? `Assigned to ${holderInput.trim()}` : 'Holder cleared');
+  };
+
+  const handleClearHolder = () => {
+    setHolderInput('');
+    setTableHolder(sel.label, '');
+    setHolderSavedMsg('Holder cleared');
+  };
+
+  const handleTableHoverStart = (t) => {
+    if (editLayout) return;
+    if (hoverTimerRef.current) clearTimeout(hoverTimerRef.current);
+    hoverTimerRef.current = setTimeout(() => {
+      setHoverPreview({ label: t.label, rawX: t.rawX, rawY: t.rawY });
+    }, 1000);
+  };
+
+  const handleTableHoverEnd = () => {
+    if (hoverTimerRef.current) {
+      clearTimeout(hoverTimerRef.current);
+      hoverTimerRef.current = null;
+    }
+    setHoverPreview(null);
+  };
 
   const inUse = tables.filter((t) => t.state !== 'available').length;
 
@@ -160,12 +228,24 @@ export default function Main() {
   });
   tables.forEach((t) => {
     if (t.state === 'seated' && t.label === 'T10') alerts.push({ table:'T10', title:'Greet the guests', sub:'Over the 3 min target · Server 4 nearest', time:'3:05', timeColor:'#8A6A35', pct:'100%', bar:'#CFAE6B' });
-    if (t.state === 'left') alerts.push({ table:t.label, title:'Guests stepped away', sub:'Flags for cleaning at 5:00', time:t.since==='just now'?'0:00':'2:30', timeColor:'#7A6455', pct:t.since==='just now'?'4%':'50%', bar:'#B3A89C' });
+    if (t.state === 'left') {
+      const isBuffer = t.leaveCountdown > 0;
+      alerts.push({
+        table: t.label,
+        title: 'Guests left',
+        sub: isBuffer ? 'Marks table free in 10s buffer' : 'Flags for cleaning at 5:00',
+        time: isBuffer ? `${t.leaveCountdown}s` : t.since === 'just now' ? '0:00' : '2:30',
+        timeColor: '#7A6455',
+        pct: isBuffer ? `${Math.round(((10 - t.leaveCountdown) / 10) * 100)}%` : t.since === 'just now' ? '4%' : '50%',
+        bar: '#B3A89C',
+      });
+    }
   });
 
   const t5Free = tables.find((t) => t.label === 'T5')?.state === 'available';
   const occupancy = Math.round((inUse / tables.length) * 100) + '%';
-  const doorQueue = [4,2,6,3,2,2];
+  const waitingList = waitlistParties.filter((p) => p.status !== 'seated');
+  const nextParty = waitingList[0] || null;
 
   const camObj = cameras.find((c) => c.id === cam) || cameras[0];
   const isActiveLiveCam = camObj?.id === activeCamId && camObj?.type !== 'mock';
@@ -214,7 +294,7 @@ export default function Main() {
     try {
       const res = await scanCameraZones(mediaElRef.current, camObj.zones);
       setAiPeople(res.people);
-      saveAiResults(res.countsByTable);
+      applyAiCounts(res.countsByTable);
       setAiMsg(`Detected ${res.people.length} ${res.people.length === 1 ? 'person' : 'people'}`);
     } catch (err) {
       setAiMsg(err?.message || 'AI scan failed.');
@@ -223,6 +303,12 @@ export default function Main() {
     }
   };
 
+  // Hover preview lookup
+  const hoveredRecCam = hoverPreview ? findRecordingCamera(hoverPreview.label) : null;
+  const hoveredZone = hoveredRecCam?.zones?.find((z) => z.label === hoverPreview?.label) || null;
+  const previewLeftPct = hoverPreview ? clamp(hoverPreview.rawX, 22, 78) : 50;
+  const previewAbove = hoverPreview ? hoverPreview.rawY > 48 : true;
+
   return (
     <div style={{position:'relative',display:'flex',flexDirection:'column',minHeight:'100vh',fontFamily:'Inter,system-ui,sans-serif',background:'#F6F0E7'}}>
       <Header />
@@ -230,7 +316,7 @@ export default function Main() {
         {/* Summary bar */}
         <section aria-label="Service summary" style={{display:'flex',flexWrap:'wrap',alignItems:'flex-end',justifyContent:'space-between',gap:24}}>
           <div style={{flex:'1 1 360px'}}>
-            <div style={{fontSize:12,fontWeight:600,letterSpacing:'0.12em',color:'#8A6A35'}}>FRIDAY DINNER SERVICE · 8:42 PM · SAMPLE DATA</div>
+            <div style={{fontSize:12,fontWeight:600,letterSpacing:'0.12em',color:'#8A6A35'}}>FRIDAY DINNER SERVICE · 8:42 PM · LIVE FLOOR</div>
             <h1 style={{margin:'10px 0 0',fontFamily:'Fraunces,Georgia,serif',fontSize:38,fontWeight:400,lineHeight:1.15}}>
               The floor is <span style={{fontWeight:600}}>{occupancy} full</span>
             </h1>
@@ -239,7 +325,7 @@ export default function Main() {
             </p>
           </div>
           <dl style={{display:'flex',flexWrap:'wrap',margin:0,background:'#FFFDF9',border:'1px solid #EADFCB',borderRadius:16,boxShadow:'0 1px 2px rgba(59,42,34,0.04), 0 10px 30px rgba(59,42,34,0.06)'}}>
-            {[['Greeting','1m 40s'],['Turnover','52 min'],['Cleaning','3m 10s'],['Waitlist','6 parties']].map(([dt,dd],i) => (
+            {[['Greeting','1m 40s'],['Turnover','52 min'],['Cleaning','3m 10s'],['Waitlist',`${waitingList.length} ${waitingList.length === 1 ? 'party' : 'parties'}`]].map(([dt,dd],i) => (
               <div key={dt} style={{padding:'14px 22px',borderLeft:i>0?'1px solid #EADFCB':undefined}}>
                 <dt style={{fontSize:12,color:'#7A6455'}}>{dt}</dt>
                 <dd style={{margin:'4px 0 0',fontFamily:'Fraunces,Georgia,serif',fontSize:24,fontWeight:600}}>{dd}</dd>
@@ -254,9 +340,14 @@ export default function Main() {
             <div style={{display:'flex',flexWrap:'wrap',justifyContent:'space-between',alignItems:'baseline',gap:10,marginBottom:14}}>
               <h2 style={{margin:0,fontFamily:'Fraunces,Georgia,serif',fontSize:20,fontWeight:600}}>Main Hall</h2>
               <div style={{display:'flex',alignItems:'center',gap:10,flexWrap:'wrap'}}>
-                <span style={{fontSize:12,color:'#7A6455'}}>{editLayout ? 'Drag any table to move it' : 'Tap a table for details'}</span>
+                <span style={{fontSize:12,color:'#7A6455'}}>
+                  {editLayout ? 'Drag any table to move it' : 'Tap for details · hold hover 1s for camera preview'}
+                </span>
                 <button
-                  onClick={() => setEditLayout((e) => !e)}
+                  onClick={() => {
+                    handleTableHoverEnd();
+                    setEditLayout((e) => !e);
+                  }}
                   aria-pressed={editLayout}
                   style={{
                     minHeight:36,padding:'0 14px',borderRadius:999,
@@ -286,18 +377,22 @@ export default function Main() {
               <div aria-hidden style={{position:'absolute',right:'4%',top:'10%',width:'11%',height:'64%',background:'#EADFCB',borderRadius:12,display:'flex',alignItems:'center',justifyContent:'center',fontSize:10,letterSpacing:'0.14em',color:'#7A6455'}}>BAR</div>
               <div aria-hidden style={{position:'absolute',left:'40%',bottom:0,width:'14%',height:5,background:'#B3A89C',borderRadius:'4px 4px 0 0'}} />
               <div aria-hidden style={{position:'absolute',left:'40%',bottom:9,width:'14%',textAlign:'center',fontSize:10,letterSpacing:'0.14em',color:'#7A6455'}}>ENTRANCE</div>
+
               {tables.map(t => (
                 <button
                   key={t.label}
-                  onClick={() => setSelected(t.label)}
+                  onClick={() => selectTable(t)}
+                  onMouseEnter={() => handleTableHoverStart(t)}
+                  onMouseLeave={handleTableHoverEnd}
                   onPointerDown={(e) => {
-                    setSelected(t.label);
+                    selectTable(t);
+                    handleTableHoverEnd();
                     if (editLayout) {
                       e.preventDefault();
                       dragTableRef.current = { label: t.label };
                     }
                   }}
-                  aria-label={`Table ${t.label}, ${t.stateLabel}`}
+                  aria-label={`Table ${t.label}, ${t.stateLabel}${t.holder ? `, held by ${t.holder}` : ''}`}
                   style={{
                     position:'absolute',left:t.x,top:t.y,
                     transform:'translate(-50%,-50%)',
@@ -310,8 +405,109 @@ export default function Main() {
                   }}>
                   <span style={{fontSize:14,fontWeight:700}}>{t.label}</span>
                   <span style={{fontSize:10.5,fontWeight:500}}>{t.short}</span>
+                  {t.holder && (
+                    <span
+                      style={{
+                        position:'absolute',
+                        top:'calc(100% + 4px)',
+                        left:'50%',
+                        transform:'translateX(-50%)',
+                        padding:'1px 7px',
+                        borderRadius:999,
+                        background:'rgba(59,42,34,0.88)',
+                        color:'#FFFDF9',
+                        fontSize:10,
+                        fontWeight:600,
+                        whiteSpace:'nowrap',
+                        maxWidth:96,
+                        overflow:'hidden',
+                        textOverflow:'ellipsis',
+                        pointerEvents:'none',
+                      }}
+                    >
+                      {t.holder}
+                    </span>
+                  )}
                 </button>
               ))}
+
+              {/* 2-second hover camera preview popup */}
+              {hoverPreview && (
+                <div
+                  style={{
+                    position: 'absolute',
+                    zIndex: 30,
+                    left: previewLeftPct + '%',
+                    top: previewAbove ? `calc(${hoverPreview.rawY}% - 46px)` : `calc(${hoverPreview.rawY}% + 46px)`,
+                    transform: previewAbove ? 'translate(-50%, -100%)' : 'translate(-50%, 0)',
+                    width: 248,
+                    pointerEvents: 'none',
+                  }}
+                >
+                  <div
+                    className="hover-preview"
+                    style={{
+                      background: '#2A201B',
+                      color: '#FFFFFF',
+                      borderRadius: 14,
+                      border: '1px solid rgba(230,207,161,0.38)',
+                      boxShadow: '0 18px 42px rgba(24,16,12,0.45)',
+                      overflow: 'hidden',
+                    }}
+                  >
+                    {hoveredRecCam ? (
+                      <>
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, padding: '8px 10px', borderBottom: '1px solid rgba(230,207,161,0.18)', fontSize: 11 }}>
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontWeight: 700, color: '#F3C9A6' }}>
+                            <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#E0763A', display: 'inline-block' }} />
+                            LIVE · {hoverPreview.label}
+                          </span>
+                          <span style={{ color: '#C2AE98', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 135 }}>
+                            {hoveredRecCam.name}
+                          </span>
+                        </div>
+                        <div style={{ position: 'relative', width: '100%', aspectRatio: '16/9', background: '#1E1612', overflow: 'hidden' }}>
+                          <CameraFeed
+                            camera={hoveredRecCam}
+                            sharedStream={hoveredRecCam.id === activeCamId ? liveStream : null}
+                          />
+                          {hoveredZone && (
+                            <div
+                              style={{
+                                position: 'absolute',
+                                zIndex: 2,
+                                left: hoveredZone.x + '%',
+                                top: hoveredZone.y + '%',
+                                width: hoveredZone.w + '%',
+                                height: hoveredZone.h + '%',
+                                border: '2px dashed #E6CFA1',
+                                borderRadius: 4,
+                                background: 'rgba(230,207,161,0.12)',
+                              }}
+                            />
+                          )}
+                        </div>
+                      </>
+                    ) : (
+                      <div style={{ padding: '14px 16px', display: 'flex', alignItems: 'center', gap: 12 }}>
+                        <span style={{ width: 34, height: 34, borderRadius: 10, background: 'rgba(230,207,161,0.14)', color: '#E6CFA1', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                          <svg aria-hidden width={17} height={17} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                            <path d="M16 16v1a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h2" />
+                            <path d="M10.66 5H14a2 2 0 0 1 2 2v3.34l1 1L23 7v10" />
+                            <line x1="1" y1="1" x2="23" y2="23" />
+                          </svg>
+                        </span>
+                        <div>
+                          <div style={{ fontSize: 12, fontWeight: 700, color: '#FFFFFF' }}>Table {hoverPreview.label}</div>
+                          <div style={{ fontSize: 11.5, color: '#C2AE98', marginTop: 2 }}>
+                            There is no camera recording this table.
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
             </div>
             <div style={{display:'flex',flexWrap:'wrap',gap:8,marginTop:14}}>
               {LEGEND.map(([color,label]) => (
@@ -338,6 +534,34 @@ export default function Main() {
                 <div style={{flex:1}}><div style={{fontSize:11,color:'#C2AE98'}}>Guests</div><div style={{fontSize:16,fontWeight:600,marginTop:2}}>{sel.guests}</div></div>
                 <div style={{flex:1.4}}><div style={{fontSize:11,color:'#C2AE98'}}>In this state</div><div style={{fontSize:16,fontWeight:600,marginTop:2}}>{sel.since}</div></div>
               </div>
+
+              {/* Guest / Group Holder Assignment */}
+              <form onSubmit={handleSaveHolder} style={{marginTop:16,borderTop:'1px solid rgba(230,207,161,0.25)',paddingTop:14}}>
+                <div style={{fontSize:11,letterSpacing:'0.1em',color:'#C2AE98'}}>HELD BY / GUEST NAME</div>
+                <div style={{display:'flex',gap:6,marginTop:8}}>
+                  <input
+                    type="text"
+                    value={holderInput}
+                    onChange={(e) => { setHolderInput(e.target.value); setHolderSavedMsg(''); }}
+                    placeholder="Assign guest or group..."
+                    style={{
+                      flex:1,minHeight:38,padding:'0 10px',borderRadius:10,
+                      border:'1px solid rgba(230,207,161,0.35)',background:'rgba(255,255,255,0.08)',
+                      color:'#FFFFFF',fontSize:13,fontFamily:'inherit'
+                    }}
+                  />
+                  <button type="submit" style={{minHeight:38,padding:'0 12px',borderRadius:10,border:'none',background:'#E6CFA1',color:'#3B2A22',fontSize:12,fontWeight:700}}>
+                    Save
+                  </button>
+                  {sel.holder && (
+                    <button type="button" onClick={handleClearHolder} style={{minHeight:38,padding:'0 10px',borderRadius:10,border:'1px solid rgba(230,207,161,0.35)',background:'transparent',color:'#E2D3BE',fontSize:12}}>
+                      Clear
+                    </button>
+                  )}
+                </div>
+                {holderSavedMsg && <div style={{fontSize:11,color:'#E6CFA1',marginTop:6}}>{holderSavedMsg}</div>}
+              </form>
+
               <div style={{display:'flex',alignItems:'center',gap:10,marginTop:14,fontSize:13,color:'#E2D3BE'}}>
                 <span style={{width:28,height:28,borderRadius:'50%',background:'rgba(230,207,161,0.22)',color:'#E6CFA1',display:'flex',alignItems:'center',justifyContent:'center',fontSize:11,fontWeight:700}}>{sel.initials}</span>
                 {sel.staff}
@@ -365,7 +589,7 @@ export default function Main() {
                 </button>
                 {hasManualOverride && (
                   <button
-                    onClick={clearManualOverride}
+                    onClick={() => clearTableOverride(sel.label)}
                     style={{marginTop:8,width:'100%',minHeight:38,border:'1px solid rgba(230,207,161,0.45)',borderRadius:12,background:'transparent',color:'#E6CFA1',fontSize:13,fontWeight:600}}
                   >
                     Resume live AI status
@@ -396,16 +620,29 @@ export default function Main() {
               }
               <div style={{height:1,background:'#F0E7D8',margin:'18px 0'}} />
               <div style={{display:'flex',justifyContent:'space-between',alignItems:'baseline'}}>
-                <div style={{fontSize:11,fontWeight:600,letterSpacing:'0.14em',color:'#8A6A35'}}>AT THE DOOR · 6 PARTIES</div>
+                <div style={{fontSize:11,fontWeight:600,letterSpacing:'0.14em',color:'#8A6A35'}}>
+                  AT THE DOOR · {waitingList.length} {waitingList.length === 1 ? 'PARTY' : 'PARTIES'}
+                </div>
                 <Link to="/waitlist" style={{fontSize:13,fontWeight:600,textDecoration:'none'}}>Waitlist</Link>
               </div>
-              <div aria-label="Party sizes in queue order" style={{display:'flex',gap:8,marginTop:14}}>
-                {doorQueue.map((n,i) => (
-                  <span key={i} style={{width:34,height:34,borderRadius:'50%',display:'flex',alignItems:'center',justifyContent:'center',fontSize:13,fontWeight:600,background:i===0?'#3B2A22':'#FFFDF9',color:i===0?'#FFFFFF':'#3B2A22',border:`1px solid ${i===0?'#3B2A22':'#E6CFA1'}`}}>{n}</span>
+              <div aria-label="Party sizes in queue order" style={{display:'flex',gap:8,marginTop:14,flexWrap:'wrap'}}>
+                {waitingList.map((p,i) => (
+                  <span key={`${p.name}-${i}`} style={{width:34,height:34,borderRadius:'50%',display:'flex',alignItems:'center',justifyContent:'center',fontSize:13,fontWeight:600,background:i===0?'#3B2A22':'#FFFDF9',color:i===0?'#FFFFFF':'#3B2A22',border:`1px solid ${i===0?'#3B2A22':'#E6CFA1'}`}}>{p.size}</span>
                 ))}
               </div>
-              <div style={{marginTop:14,fontSize:14}}><strong style={{fontWeight:600}}>Sharma, party of 4</strong> <span style={{color:'#7A6455'}}>· waiting 14 min</span></div>
-              <div style={{marginTop:4,fontSize:13,fontWeight:500,color:t5Free?'#667A45':'#8A6A35'}}>{t5Free?'T5 is ready · SMS sent':'Gets T5 once it is cleared'}</div>
+              {nextParty ? (
+                <>
+                  <div style={{marginTop:14,fontSize:14}}>
+                    <strong style={{fontWeight:600}}>{nextParty.name}, party of {nextParty.size}</strong>{' '}
+                    <span style={{color:'#7A6455'}}>· waiting {nextParty.waited} min</span>
+                  </div>
+                  <div style={{marginTop:4,fontSize:13,fontWeight:500,color:t5Free?'#667A45':'#8A6A35'}}>
+                    {nextParty.table ? (t5Free ? `${nextParty.table} is ready · SMS sent` : `Gets ${nextParty.table} once it is cleared`) : 'Waiting for next matching table'}
+                  </div>
+                </>
+              ) : (
+                <div style={{marginTop:14,fontSize:13,color:'#7A6455'}}>No parties waiting at the door.</div>
+              )}
             </section>
           </aside>
         </div>

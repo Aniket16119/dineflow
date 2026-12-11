@@ -1,31 +1,35 @@
 import { useState } from 'react';
 import Header from '../components/Header';
+import { useLiveCamera } from '../context/useLiveCamera';
 
 const VIEWS = [
-  { id:'waiting', label:'Parties waiting', dot:'#CFAE6B', hint:'Queue in arrival order', bg:'#F8EED9', bord:'#E8D3A6' },
-  { id:'free',    label:'Free tables now', dot:'#667A45', hint:'Match a party to a table', bg:'#EEF1E4', bord:'#D3DBBF' },
-  { id:'cleaning',label:'Being cleaned',   dot:'#B85A1C', hint:'Tables blocking the queue', bg:'#F7E4D6', bord:'#E8C1A3' },
-  { id:'avg',     label:'Avg. wait today', dot:'#6F5444', hint:'How waits change by hour', bg:'#F0E8E2', bord:'#DCCBBE' },
+  { id:'waiting',  label:'Parties waiting', dot:'#CFAE6B', hint:'Queue in arrival order', bg:'#F8EED9', bord:'#E8D3A6' },
+  { id:'holders',  label:'Table holders',   dot:'#3B2A22', hint:'Assign or rename guests on tables', bg:'#F3ECE2', bord:'#DDD0BD' },
+  { id:'free',     label:'Free tables now', dot:'#667A45', hint:'Match a party to a table', bg:'#EEF1E4', bord:'#D3DBBF' },
+  { id:'cleaning', label:'Being cleaned',   dot:'#B85A1C', hint:'Tables blocking the queue', bg:'#F7E4D6', bord:'#E8C1A3' },
+  { id:'avg',      label:'Avg. wait today', dot:'#6F5444', hint:'How waits change by hour', bg:'#F0E8E2', bord:'#DCCBBE' },
 ];
 
 const EST = (size, pos) => ((size <= 2 ? 6 : size <= 4 ? 10 : 18) + pos * 3) + ' min';
 
 export default function Waitlist() {
+  const {
+    floorTables,
+    setTableHolder,
+    waitlistParties: parties,
+    persistWaitlist: setParties,
+    overrides,
+    setTableOverride,
+    aiResults,
+  } = useLiveCamera();
+
   const [view, setView] = useState('waiting');
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [name, setNameV] = useState('');
   const [phone, setPhone] = useState('');
   const [size, setSize] = useState(2);
   const [toasts, setToasts] = useState([]);
-  const [t5Clean, setT5Clean] = useState(false);
-  const [free, setFree] = useState([{label:'T1',seats:2,freeFor:'18 min'},{label:'T6',seats:2,freeFor:'9 min'},{label:'T11',seats:6,freeFor:'30 min'}]);
-  const [parties, setParties] = useState([
-    {name:'Sharma',size:4,waited:14,status:'held',table:'T5'},
-    {name:'Ahmed',size:2,waited:11,status:'waiting'},
-    {name:'Reddy',size:6,waited:9,status:'waiting'},
-    {name:'Joseph',size:3,waited:6,status:'waiting'},
-    {name:'Nair',size:2,waited:3,status:'waiting'},
-  ]);
+  const [draftHolders, setDraftHolders] = useState({});
 
   const toast = (title, sub, color) => {
     const id = Date.now() + Math.random();
@@ -33,10 +37,24 @@ export default function Waitlist() {
     setTimeout(() => setToasts(ts => ts.filter(x => x.id !== id)), 4000);
   };
 
+  // Resolve current live state of each table
+  const liveTables = floorTables.map((t) => {
+    const manual = overrides[t.label];
+    const aiCount = aiResults[t.label];
+    let state = manual || t.state;
+    if (!manual && typeof aiCount === 'number') {
+      state = aiCount === 0 ? 'available' : aiCount >= t.seats ? 'eating' : 'seated';
+    }
+    return { ...t, state };
+  });
+
+  const freeTables = liveTables.filter((t) => t.state === 'available');
+  const cleaningTables = liveTables.filter((t) => t.state === 'clean');
+  const heldCount = liveTables.filter((t) => Boolean(t.holder)).length;
   const active = parties.filter(p => p.status !== 'seated');
 
   const setParty = (i, patch) => {
-    const list = parties.slice(); list[i] = {...list[i],...patch}; setParties(list);
+    setParties((prev) => prev.map((p, idx) => (idx === i ? { ...p, ...patch } : p)));
   };
 
   const queue = parties.map((p,i) => {
@@ -45,7 +63,7 @@ export default function Waitlist() {
     return {
       p, i, ready, notified, held,
       circleBg: i===0?'#3B2A22':'#FFFDF9', circleText: i===0?'#FFFFFF':'#3B2A22', circleBorder: i===0?'#3B2A22':'#E6CFA1',
-      status: held?'T5 held, being cleaned':ready?p.table+' ready':notified?'SMS sent':'Waiting',
+      status: held?`${p.table || 'T5'} held, being cleaned`:ready?p.table+' ready':notified?'SMS sent':'Waiting',
       statusColor: held?'#B85A1C':ready?'#667A45':notified?'#8A6A35':'#7A6455',
       actLabel: ready?'Notify by SMS':notified?'Seat at '+p.table:'Remove',
       btnBg: ready||notified?'#3B2A22':'#FFFDF9', btnText: ready||notified?'#FFFFFF':'#3B2A22', btnBorder: ready||notified?'#3B2A22':'#DCCDB5',
@@ -53,12 +71,23 @@ export default function Waitlist() {
   }).filter(Boolean);
 
   const handleAct = (q) => {
-    if (q.ready) { setParty(q.i,{status:'notified'}); toast('SMS sent to '+q.p.name,'Table '+q.p.table+' is ready for '+q.p.size,'#8A6A35'); }
-    else if (q.notified) { setParty(q.i,{status:'seated'}); toast(q.p.name+' seated at '+q.p.table,'Removed from the queue','#667A45'); }
-    else { setParties(parties.filter((_,j)=>j!==q.i)); toast(q.p.name+' removed','Queue updated','#7A6455'); }
+    if (q.ready) {
+      setParty(q.i, { status: 'notified' });
+      toast('SMS sent to ' + q.p.name, 'Table ' + q.p.table + ' is ready for ' + q.p.size, '#8A6A35');
+    } else if (q.notified) {
+      setParty(q.i, { status: 'seated' });
+      if (q.p.table) {
+        setTableHolder(q.p.table, q.p.name);
+        setTableOverride(q.p.table, 'seated');
+      }
+      toast(q.p.name + ' seated at ' + q.p.table, 'Table holder updated on Floor map', '#667A45');
+    } else {
+      setParties((prev) => prev.filter((_, j) => j !== q.i));
+      toast(q.p.name + ' removed', 'Queue updated', '#7A6455');
+    }
   };
 
-  const freeRows = free.map(t => {
+  const freeRows = freeTables.map(t => {
     const idx = parties.findIndex(p => p.status==='waiting' && p.size<=t.seats);
     const m = idx>=0 ? parties[idx] : null;
     return { ...t, m, idx };
@@ -66,7 +95,13 @@ export default function Waitlist() {
 
   const hv = [['6 PM',4],['7 PM',7],['8 PM',12],['9 PM',16],['10 PM',11]];
 
-  const counts = { waiting:active.length, free:free.length, cleaning:t5Clean?0:1, avg:'12 min' };
+  const counts = {
+    waiting: active.length,
+    holders: `${heldCount}/${liveTables.length}`,
+    free: freeTables.length,
+    cleaning: cleaningTables.length,
+    avg: '12 min',
+  };
 
   return (
     <div style={{position:'relative',display:'flex',flexDirection:'column',minHeight:'100vh',fontFamily:'Inter,system-ui,sans-serif',background:'#F6F0E7'}}>
@@ -74,7 +109,7 @@ export default function Waitlist() {
       <main style={{flexGrow:1,width:'100%',maxWidth:1320,margin:'0 auto',padding:32,boxSizing:'border-box',display:'flex',flexDirection:'column',gap:24}}>
         <div style={{display:'flex',flexWrap:'wrap',alignItems:'flex-end',justifyContent:'space-between',gap:16}}>
           <div>
-            <div style={{fontSize:12,fontWeight:600,letterSpacing:'0.12em',color:'#8A6A35'}}>HOST DESK · MAIN HALL · SAMPLE DATA</div>
+            <div style={{fontSize:12,fontWeight:600,letterSpacing:'0.12em',color:'#8A6A35'}}>HOST DESK · MAIN HALL · LIVE SYNC</div>
             <h1 style={{margin:'8px 0 0',fontFamily:'Fraunces,Georgia,serif',fontSize:34,fontWeight:400}}>Waitlist</h1>
           </div>
           <button onClick={() => setDrawerOpen(true)} style={{minHeight:46,padding:'0 22px',border:'none',borderRadius:999,background:'#3B2A22',color:'#FFFFFF',fontSize:14,fontWeight:600,display:'inline-flex',alignItems:'center',gap:8,boxShadow:'0 8px 20px rgba(59,42,34,0.22)'}}>
@@ -111,7 +146,7 @@ export default function Waitlist() {
                   <span style={{fontSize:12,color:'#7A6455'}}>Oldest first</span>
                 </div>
                 {queue.map(q => (
-                  <div key={q.p.name} style={{display:'flex',flexWrap:'wrap',alignItems:'center',gap:14,padding:'14px 0',borderTop:'1px solid #F0E7D8'}}>
+                  <div key={`${q.p.name}-${q.i}`} style={{display:'flex',flexWrap:'wrap',alignItems:'center',gap:14,padding:'14px 0',borderTop:'1px solid #F0E7D8'}}>
                     <span style={{width:40,height:40,borderRadius:'50%',background:q.circleBg,color:q.circleText,border:`1px solid ${q.circleBorder}`,display:'flex',alignItems:'center',justifyContent:'center',fontWeight:600,fontSize:14,flexShrink:0}}>{q.p.size}</span>
                     <div style={{flex:'1 1 180px',minWidth:0}}>
                       <div style={{fontSize:15,fontWeight:600}}>{q.p.name}</div>
@@ -121,8 +156,73 @@ export default function Waitlist() {
                     <button onClick={() => handleAct(q)} style={{minHeight:38,padding:'0 16px',borderRadius:999,border:`1px solid ${q.btnBorder}`,background:q.btnBg,color:q.btnText,fontSize:13,fontWeight:600}}>{q.actLabel}</button>
                   </div>
                 ))}
+                {queue.length === 0 && <p style={{margin:'16px 0 0',fontSize:14,color:'#7A6455'}}>No parties waiting in the queue.</p>}
               </>
             )}
+
+            {view==='holders' && (
+              <>
+                <div style={{display:'flex',justifyContent:'space-between',alignItems:'baseline',gap:12,marginBottom:8}}>
+                  <h2 style={{margin:0,fontFamily:'Fraunces,Georgia,serif',fontSize:22,fontWeight:600}}>Table holders</h2>
+                  <span style={{fontSize:12,color:'#7A6455'}}>Changes sync instantly to Floor map & Staff app</span>
+                </div>
+                {liveTables.map((t) => {
+                  const val = draftHolders[t.label] !== undefined ? draftHolders[t.label] : t.holder;
+                  const stateColors = { available:'#667A45', seated:'#CFAE6B', eating:'#6F5444', left:'#B3A89C', clean:'#B85A1C' };
+                  const badgeBg = stateColors[t.state] || '#6F5444';
+                  const badgeColor = t.state === 'seated' || t.state === 'left' ? '#3B2A22' : '#FFFFFF';
+                  return (
+                    <div key={t.label} style={{display:'flex',flexWrap:'wrap',alignItems:'center',gap:12,padding:'12px 0',borderTop:'1px solid #F0E7D8'}}>
+                      <span style={{width:44,height:44,borderRadius:12,background:badgeBg,color:badgeColor,display:'flex',alignItems:'center',justifyContent:'center',fontWeight:700,fontSize:14,flexShrink:0}}>
+                        {t.label}
+                      </span>
+                      <div style={{minWidth:84}}>
+                        <div style={{fontSize:13,fontWeight:600}}>{t.seats} seats</div>
+                        <div style={{fontSize:11.5,color:'#7A6455',textTransform:'capitalize'}}>{t.state}</div>
+                      </div>
+                      <input
+                        type="text"
+                        value={val}
+                        onChange={(e) => setDraftHolders((d) => ({ ...d, [t.label]: e.target.value }))}
+                        placeholder="Assign guest or group name..."
+                        style={{flex:'1 1 180px',minHeight:38,padding:'0 12px',border:'1px solid #DCCDB5',borderRadius:10,fontSize:13,fontFamily:'inherit',background:'#FFFFFF'}}
+                      />
+                      <button
+                        onClick={() => {
+                          setTableHolder(t.label, val);
+                          setDraftHolders((d) => {
+                            const next = { ...d };
+                            delete next[t.label];
+                            return next;
+                          });
+                          toast(`${t.label} updated`, val.trim() ? `Assigned to ${val.trim()}` : 'Table holder cleared', '#667A45');
+                        }}
+                        style={{minHeight:38,padding:'0 14px',borderRadius:999,border:'none',background:'#3B2A22',color:'#FFFFFF',fontSize:12,fontWeight:600}}
+                      >
+                        Save
+                      </button>
+                      {t.holder && (
+                        <button
+                          onClick={() => {
+                            setTableHolder(t.label, '');
+                            setDraftHolders((d) => {
+                              const next = { ...d };
+                              delete next[t.label];
+                              return next;
+                            });
+                            toast(`${t.label} cleared`, 'Removed assigned name', '#7A6455');
+                          }}
+                          style={{minHeight:38,padding:'0 12px',borderRadius:999,border:'1px solid #DCCDB5',background:'#FFFDF9',color:'#3B2A22',fontSize:12,fontWeight:600}}
+                        >
+                          Clear
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </>
+            )}
+
             {view==='free' && (
               <>
                 <div style={{display:'flex',justifyContent:'space-between',alignItems:'baseline',gap:12,marginBottom:8}}>
@@ -133,33 +233,60 @@ export default function Waitlist() {
                   <div key={t.label} style={{display:'flex',flexWrap:'wrap',alignItems:'center',gap:14,padding:'14px 0',borderTop:'1px solid #F0E7D8'}}>
                     <span style={{width:48,height:48,borderRadius:14,background:'#667A45',color:'#FFFFFF',display:'flex',alignItems:'center',justifyContent:'center',fontWeight:700,flexShrink:0}}>{t.label}</span>
                     <div style={{flex:'1 1 180px'}}>
-                      <div style={{fontSize:15,fontWeight:600}}>{t.seats} seats · free {t.freeFor}</div>
+                      <div style={{fontSize:15,fontWeight:600}}>{t.seats} seats · {t.since}</div>
                       <div style={{fontSize:12,color:'#7A6455',marginTop:2}}>{t.m?'Best match: '+t.m.name+', party of '+t.m.size:'No waiting party fits this table'}</div>
                     </div>
-                    {t.m && <button onClick={() => { setParties(parties.map((p,j) => j===t.idx?{...p,status:'seated',table:t.label}:p)); setFree(fs => fs.filter(x => x.label !== t.label)); toast(t.m.name+' seated at '+t.label,'Party of '+t.m.size+' · table marked Seated','#667A45'); }} style={{minHeight:38,padding:'0 16px',borderRadius:999,border:'none',background:'#3B2A22',color:'#FFFFFF',fontSize:13,fontWeight:600}}>Seat {t.m.name}</button>}
+                    {t.m && (
+                      <button
+                        onClick={() => {
+                          setParty(t.idx, { status: 'seated', table: t.label });
+                          setTableHolder(t.label, t.m.name);
+                          setTableOverride(t.label, 'seated');
+                          toast(t.m.name+' seated at '+t.label,'Party of '+t.m.size+' · table holder updated','#667A45');
+                        }}
+                        style={{minHeight:38,padding:'0 16px',borderRadius:999,border:'none',background:'#3B2A22',color:'#FFFFFF',fontSize:13,fontWeight:600}}
+                      >
+                        Seat {t.m.name}
+                      </button>
+                    )}
                   </div>
                 ))}
+                {freeRows.length === 0 && <p style={{margin:'16px 0 0',fontSize:14,color:'#7A6455'}}>No tables are free right now.</p>}
               </>
             )}
+
             {view==='cleaning' && (
               <>
                 <div style={{display:'flex',justifyContent:'space-between',alignItems:'baseline',gap:12,marginBottom:8}}>
                   <h2 style={{margin:0,fontFamily:'Fraunces,Georgia,serif',fontSize:22,fontWeight:600}}>Being cleaned</h2>
                   <span style={{fontSize:12,color:'#7A6455'}}>Clear these to seat the next party</span>
                 </div>
-                {t5Clean
+                {cleaningTables.length === 0
                   ? <p style={{margin:'16px 0 0',fontSize:14,color:'#7A6455'}}>No tables are waiting to be cleaned.</p>
-                  : <div style={{display:'flex',flexWrap:'wrap',gap:18,alignItems:'center',padding:18,marginTop:8,borderRadius:16,background:'#F7E4D6',border:'1px solid #E8C1A3'}}>
-                      <span style={{width:56,height:56,borderRadius:16,background:'#B85A1C',color:'#FFFFFF',display:'flex',alignItems:'center',justifyContent:'center',fontWeight:700,fontSize:16}}>T5</span>
+                  : cleaningTables.map((ct) => (
+                    <div key={ct.label} style={{display:'flex',flexWrap:'wrap',gap:18,alignItems:'center',padding:18,marginTop:8,borderRadius:16,background:'#F7E4D6',border:'1px solid #E8C1A3'}}>
+                      <span style={{width:56,height:56,borderRadius:16,background:'#B85A1C',color:'#FFFFFF',display:'flex',alignItems:'center',justifyContent:'center',fontWeight:700,fontSize:16}}>{ct.label}</span>
                       <div style={{flex:'1 1 200px'}}>
-                        <div style={{fontSize:16,fontWeight:600}}>Needs cleaning · 6 min</div>
-                        <div style={{fontSize:13,color:'#6A5244',marginTop:4}}>Server 2 assigned · held for Sharma, party of 4</div>
+                        <div style={{fontSize:16,fontWeight:600}}>Needs cleaning · {ct.since}</div>
+                        <div style={{fontSize:13,color:'#6A5244',marginTop:4}}>{ct.staff} assigned{ct.holder ? ` · ${ct.holder}` : ''}</div>
                       </div>
-                      <button onClick={() => { setT5Clean(true); const idx=parties.findIndex(p=>p.status==='held'); if(idx>=0) setParty(idx,{status:'ready'}); toast('T5 is clean',idx>=0?parties[idx].name+' can be seated now':'Table is available','#667A45'); }} style={{minHeight:42,padding:'0 18px',borderRadius:999,border:'none',background:'#3B2A22',color:'#FFFFFF',fontSize:13,fontWeight:600}}>Mark as cleaned</button>
+                      <button
+                        onClick={() => {
+                          setTableOverride(ct.label, 'available');
+                          const idx = parties.findIndex((p) => p.status === 'held' && p.table === ct.label);
+                          if (idx >= 0) setParty(idx, { status: 'ready' });
+                          toast(`${ct.label} is clean`, idx >= 0 ? `${parties[idx].name} can be seated now` : 'Table is available', '#667A45');
+                        }}
+                        style={{minHeight:42,padding:'0 18px',borderRadius:999,border:'none',background:'#3B2A22',color:'#FFFFFF',fontSize:13,fontWeight:600}}
+                      >
+                        Mark as cleaned
+                      </button>
                     </div>
+                  ))
                 }
               </>
             )}
+
             {view==='avg' && (
               <>
                 <div style={{display:'flex',justifyContent:'space-between',alignItems:'baseline',gap:12,marginBottom:8}}>

@@ -41,3 +41,11 @@ button:focus-visible, a:focus-visible { outline: 2px solid #C9A15A; outline-offs
 .toast { animation: dfToastIn .25s ease; }
 .drawer { animation: dfDrawerIn .2s ease; }
 .sheet { animation: dfUp .22s ease; }
+@keyframes dfPreviewIn {
+  from { opacity: 0; transform: scale(0.95) translateY(6px); }
+  to   { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+.hover-preview {
+  animation: dfPreviewIn .22s cubic-bezier(0.16, 1, 0.3, 1);
+}

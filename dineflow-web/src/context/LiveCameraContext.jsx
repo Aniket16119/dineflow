@@ -2,14 +2,24 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   loadAiResults,
   loadCameras,
+  loadFloorTables,
+  loadWaitlist,
   saveAiResults,
   saveCameras,
+  saveFloorTables,
+  saveWaitlist,
 } from '../utils/cameraStore';
 import { scanCameraZones } from '../utils/aiScanner';
 import { LiveCameraContext } from './useLiveCamera';
 
+const LEAVE_BUFFER_MS = 10000;
+
 export function LiveCameraProvider({ children }) {
   const [cameras, setCameras] = useState(() => loadCameras());
+  const [floorTables, setFloorTablesState] = useState(() => loadFloorTables());
+  const [waitlistParties, setWaitlistPartiesState] = useState(() => loadWaitlist());
+  const [overrides, setOverrides] = useState({});
+
   const [activeCamId, setActiveCamId] = useState(() => {
     const saved = localStorage.getItem('dineflow_active_cam_v1');
     const list = loadCameras();
@@ -19,6 +29,8 @@ export function LiveCameraProvider({ children }) {
   const [aiBusy, setAiBusy] = useState(false);
   const [aiPeople, setAiPeople] = useState([]);
   const [aiResults, setAiResults] = useState(() => loadAiResults());
+  const [aiBuffers, setAiBuffers] = useState({});
+  const [nowTs, setNowTs] = useState(() => Date.now());
   const [aiStatus, setAiStatus] = useState('');
   const [streamState, setStreamState] = useState({ key: '', stream: null });
 
@@ -44,11 +56,73 @@ export function LiveCameraProvider({ children }) {
     });
   }, []);
 
+  const persistFloorTables = useCallback((nextOrUpdater) => {
+    setFloorTablesState((prev) => {
+      const next = typeof nextOrUpdater === 'function' ? nextOrUpdater(prev) : nextOrUpdater;
+      saveFloorTables(next);
+      return next;
+    });
+  }, []);
+
+  const setTableHolder = useCallback(
+    (label, holderName) => {
+      const clean = (holderName || '').trim();
+      persistFloorTables((prev) =>
+        prev.map((t) => (t.label === label ? { ...t, holder: clean } : t))
+      );
+    },
+    [persistFloorTables]
+  );
+
+  const persistWaitlist = useCallback((nextOrUpdater) => {
+    setWaitlistPartiesState((prev) => {
+      const next = typeof nextOrUpdater === 'function' ? nextOrUpdater(prev) : nextOrUpdater;
+      saveWaitlist(next);
+      return next;
+    });
+  }, []);
+
+  const setTableOverride = useCallback((label, stateKey) => {
+    setOverrides((prev) => ({ ...prev, [label]: stateKey }));
+  }, []);
+
+  const clearTableOverride = useCallback((label) => {
+    setOverrides((prev) => {
+      const next = { ...prev };
+      delete next[label];
+      return next;
+    });
+  }, []);
+
   const selectCamera = useCallback((id) => {
     setActiveCamId(id);
     localStorage.setItem('dineflow_active_cam_v1', id);
     setAiPeople([]);
     setAiStatus('');
+  }, []);
+
+  // Apply AI detections and track the 10-second "Guests left" buffer per table
+  const applyAiCounts = useCallback((countsByTable) => {
+    const scanTime = Date.now();
+    const merged = saveAiResults(countsByTable);
+    setAiResults(merged);
+    setAiBuffers((prev) => {
+      const next = { ...prev };
+      Object.entries(countsByTable).forEach(([label, count]) => {
+        const entry = prev[label] || { wasOccupied: false, leftAt: null };
+        if (count > 0) {
+          next[label] = { wasOccupied: true, leftAt: null };
+        } else if (entry.wasOccupied) {
+          next[label] = { wasOccupied: false, leftAt: scanTime };
+        } else if (entry.leftAt && scanTime - entry.leftAt >= LEAVE_BUFFER_MS) {
+          next[label] = { wasOccupied: false, leftAt: null };
+        } else {
+          next[label] = entry;
+        }
+      });
+      return next;
+    });
+    setNowTs(scanTime);
   }, []);
 
   // Keep the selected PC/USB webcam running continuously across all pages
@@ -101,8 +175,7 @@ export function LiveCameraProvider({ children }) {
     try {
       const res = await scanCameraZones(videoEl, activeCam.zones);
       setAiPeople(res.people);
-      const merged = saveAiResults(res.countsByTable);
-      setAiResults(merged);
+      applyAiCounts(res.countsByTable);
       const total = res.people.length;
       setAiStatus(`AI scanned: ${total} ${total === 1 ? 'person' : 'people'} detected`);
     } catch (err) {
@@ -111,22 +184,43 @@ export function LiveCameraProvider({ children }) {
       busyRef.current = false;
       setAiBusy(false);
     }
-  }, [activeCam]);
+  }, [activeCam, applyAiCounts]);
 
   // Continuous background scan every 2 seconds
   useEffect(() => {
     if (!autoScan || !activeCam || activeCam.type === 'mock') return;
     const id = setInterval(() => {
       runAiScan();
-    }, 2000);
+    }, 1000);
     return () => clearInterval(id);
   }, [autoScan, activeCam, runAiScan]);
+
+  // Smooth countdown ticker while any table is inside the 10-second leave buffer
+  const hasActiveBuffer = Object.values(aiBuffers).some(
+    (b) => b.leftAt && nowTs - b.leftAt < LEAVE_BUFFER_MS
+  );
+
+  useEffect(() => {
+    if (!hasActiveBuffer) return;
+    const id = setInterval(() => {
+      setNowTs(Date.now());
+    }, 500);
+    return () => clearInterval(id);
+  }, [hasActiveBuffer]);
 
   return (
     <LiveCameraContext.Provider
       value={{
         cameras,
         persistCameras,
+        floorTables,
+        persistFloorTables,
+        setTableHolder,
+        waitlistParties,
+        persistWaitlist,
+        overrides,
+        setTableOverride,
+        clearTableOverride,
         activeCamId,
         activeCam,
         selectCamera,
@@ -135,9 +229,13 @@ export function LiveCameraProvider({ children }) {
         aiBusy,
         aiPeople,
         aiResults,
+        aiBuffers,
+        nowTs,
+        leaveBufferMs: LEAVE_BUFFER_MS,
         aiStatus,
         liveStream,
         runAiScan,
+        applyAiCounts,
       }}
     >
       <video
