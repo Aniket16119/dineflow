@@ -3,7 +3,16 @@ import { Link } from 'react-router-dom';
 import { useLiveCamera } from '../context/useLiveCamera';
 
 export default function StaffTasks() {
-  const { floorTables, setTableHolder, setTableOverride } = useLiveCamera();
+  const {
+    floorTables,
+    setTableHolder,
+    waitlistParties,
+    assignWaitlistTable,
+    seatWaitlistParty,
+    overrides,
+    setTableOverride,
+    aiResults,
+  } = useLiveCamera();
 
   const [tab, setTab] = useState('tasks');
   const [available, setAvailable] = useState(true);
@@ -17,6 +26,20 @@ export default function StaffTasks() {
     { title: 'Cleaned T2', when: '8:05 PM' },
     { title: 'Greeted T7', when: '8:21 PM' },
   ]);
+
+  const activeWaitlist = waitlistParties.filter((p) => p.status !== 'seated');
+
+  const liveTables = floorTables.map((t) => {
+    const manual = overrides[t.label];
+    const aiCount = aiResults[t.label];
+    let baseState = manual || t.state;
+    if (!manual && typeof aiCount === 'number') {
+      baseState = aiCount === 0 ? 'available' : aiCount >= t.seats ? 'eating' : 'seated';
+    }
+    const bookedParty = activeWaitlist.find((p) => p.table === t.label) || null;
+    const isBooked = baseState === 'available' && Boolean(bookedParty);
+    return { ...t, baseState, bookedParty, isBooked };
+  });
 
   const markDone = (id) => {
     const task = tasks.find((t) => t.id === id);
@@ -51,8 +74,12 @@ export default function StaffTasks() {
           style={{minHeight:40,borderRadius:10,border:'none',background:available?'#667A45':'#7A6455',color:'#FFFFFF',fontSize:13,fontWeight:700}}>
           {available?'Available for tasks':'Busy, pause new tasks'}
         </button>
-        <div role="tablist" style={{display:'flex',gap:6,padding:4,borderRadius:999,border:'1px solid rgba(230,207,161,0.3)'}}>
-          {[['tasks', `My tasks (${open.length})`], ['tables', 'Table guests']].map(([id, label]) => (
+        <div role="tablist" style={{display:'flex',gap:4,padding:4,borderRadius:999,border:'1px solid rgba(230,207,161,0.3)'}}>
+          {[
+            ['tasks', `Tasks (${open.length})`],
+            ['waitlist', `Waitlist (${activeWaitlist.length})`],
+            ['tables', 'Guests'],
+          ].map(([id, label]) => (
             <button
               key={id}
               role="tab"
@@ -61,7 +88,7 @@ export default function StaffTasks() {
               style={{
                 flex:1,minHeight:34,borderRadius:999,border:'none',
                 background:tab===id?'rgba(230,207,161,0.24)':'transparent',
-                color:tab===id?'#FFFFFF':'#E2D3BE',fontSize:13,fontWeight:600
+                color:tab===id?'#FFFFFF':'#E2D3BE',fontSize:12,fontWeight:600
               }}
             >
               {label}
@@ -71,7 +98,7 @@ export default function StaffTasks() {
       </header>
 
       <main style={{flexGrow:1,padding:'16px',display:'flex',flexDirection:'column',gap:12,overflowY:'auto'}}>
-        {tab === 'tasks' ? (
+        {tab === 'tasks' && (
           <>
             <h1 style={{margin:0,fontSize:15,fontWeight:700}}>My tasks ({open.length})</h1>
             {open.map(t => (
@@ -95,7 +122,73 @@ export default function StaffTasks() {
               </div>
             ))}
           </>
-        ) : (
+        )}
+
+        {tab === 'waitlist' && (
+          <>
+            <div style={{display:'flex',justifyContent:'space-between',alignItems:'baseline'}}>
+              <h1 style={{margin:0,fontSize:15,fontWeight:700}}>Waitlist table bookings</h1>
+              <span style={{fontSize:11,color:'#7A6455'}}>Syncs live with Floor map</span>
+            </div>
+            {statusMsg && (
+              <div role="status" style={{fontSize:12,fontWeight:600,color:'#2E6B7E',background:'#E4EFF2',padding:'8px 12px',borderRadius:10}}>
+                {statusMsg}
+              </div>
+            )}
+            {activeWaitlist.map((p) => {
+              const assigned = p.table ? liveTables.find((t) => t.label === p.table) : null;
+              const bookedNow = Boolean(assigned?.isBooked && assigned.bookedParty?.id === p.id);
+              return (
+                <div key={p.id} style={{background:'#FFFDF9',borderRadius:14,border:'1px solid #EADFCB',padding:12,display:'flex',flexDirection:'column',gap:8}}>
+                  <div style={{display:'flex',justifyContent:'space-between',alignItems:'center'}}>
+                    <span style={{fontSize:14,fontWeight:700}}>
+                      {p.name} <span style={{fontWeight:400,color:'#7A6455',fontSize:12}}>· party of {p.size}</span>
+                    </span>
+                    <span style={{fontSize:11,fontWeight:600,color:bookedNow ? '#2E6B7E' : '#8A6A35'}}>
+                      {bookedNow ? `${p.table} Booked` : p.table ? `Waiting (${p.table})` : 'Unassigned'}
+                    </span>
+                  </div>
+                  <div style={{display:'flex',gap:6}}>
+                    <select
+                      value={p.table || ''}
+                      onChange={(e) => {
+                        const nextTbl = e.target.value;
+                        assignWaitlistTable(p.id, nextTbl);
+                        setStatusMsg(nextTbl ? `${p.name} assigned to ${nextTbl}` : `${p.name} unassigned`);
+                      }}
+                      style={{flex:1,minHeight:36,padding:'0 8px',border:'1px solid #DCCDB5',borderRadius:8,fontSize:13,fontFamily:'inherit',background:'#FFFFFF'}}
+                    >
+                      <option value="">Unassigned</option>
+                      {liveTables.map((t) => (
+                        <option key={t.label} value={t.label}>
+                          {t.label} ({t.seats}p · {t.baseState === 'available' ? 'Empty' : t.baseState})
+                        </option>
+                      ))}
+                    </select>
+                    {p.table && (
+                      <button
+                        onClick={() => {
+                          seatWaitlistParty(p.id, p.table);
+                          setStatusMsg(`${p.name} seated at ${p.table}`);
+                        }}
+                        style={{minHeight:36,padding:'0 12px',border:'none',borderRadius:8,background:'#3B2A22',color:'#FFFFFF',fontSize:12,fontWeight:700}}
+                      >
+                        Seat
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+            {activeWaitlist.length === 0 && (
+              <div style={{background:'#FFFDF9',borderRadius:14,border:'1px solid #EADFCB',padding:16,textAlign:'center',fontSize:13,color:'#7A6455'}}>
+                No parties waiting right now.
+              </div>
+            )}
+          </>
+        )}
+
+        {tab === 'tables' && (
           <>
             <div style={{display:'flex',justifyContent:'space-between',alignItems:'baseline'}}>
               <h1 style={{margin:0,fontSize:15,fontWeight:700}}>Assign table guests</h1>
@@ -106,14 +199,15 @@ export default function StaffTasks() {
                 {statusMsg}
               </div>
             )}
-            {floorTables.map((t) => {
-              const val = draftNames[t.label] !== undefined ? draftNames[t.label] : t.holder;
+            {liveTables.map((t) => {
+              const displayVal = t.isBooked ? t.bookedParty.name : t.holder;
+              const val = draftNames[t.label] !== undefined ? draftNames[t.label] : displayVal;
               return (
                 <div key={t.label} style={{background:'#FFFDF9',borderRadius:14,border:'1px solid #EADFCB',padding:12,display:'flex',flexDirection:'column',gap:8}}>
                   <div style={{display:'flex',justifyContent:'space-between',alignItems:'center'}}>
                     <span style={{fontSize:14,fontWeight:700}}>Table {t.label} <span style={{fontWeight:400,color:'#7A6455',fontSize:12}}>· {t.seats} seats</span></span>
-                    <span style={{fontSize:11,fontWeight:600,color:t.holder?'#667A45':'#7A6455'}}>
-                      {t.holder || 'No name assigned'}
+                    <span style={{fontSize:11,fontWeight:600,color:t.isBooked ? '#2E6B7E' : t.holder ? '#667A45' : '#7A6455'}}>
+                      {t.isBooked ? `Booked: ${t.bookedParty.name}` : t.holder || 'No name assigned'}
                     </span>
                   </div>
                   <div style={{display:'flex',gap:6}}>

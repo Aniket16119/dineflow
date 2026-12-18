@@ -7,6 +7,7 @@ import { useLiveCamera } from '../context/useLiveCamera';
 
 const STATES = {
   available: { fill: '#667A45', text: '#FFFFFF', label: 'Available', name: 'Available', short: 'Free' },
+  booked:    { fill: '#2E6B7E', text: '#FFFFFF', label: 'Booked for waitlist guest', name: 'Booked', short: 'Booked' },
   seated:    { fill: '#CFAE6B', text: '#3B2A22', label: 'Seated, waiting to be greeted', name: 'Seated', short: 'Seated' },
   eating:    { fill: '#6F5444', text: '#FFFFFF', label: 'Eating', name: 'Eating', short: 'Eating' },
   left:      { fill: '#B3A89C', text: '#3B2A22', label: 'Guests left', name: 'Guests left', short: 'Left' },
@@ -22,10 +23,23 @@ const PEOPLE = {
 };
 
 const LEGEND = [
-  ['#667A45','Available'],['#CFAE6B','Seated'],['#6F5444','Eating'],['#B3A89C','Guests left'],['#B85A1C','Needs cleaning'],
+  ['#667A45','Available'],
+  ['#2E6B7E','Booked'],
+  ['#CFAE6B','Seated'],
+  ['#6F5444','Eating'],
+  ['#B3A89C','Guests left'],
+  ['#B85A1C','Needs cleaning'],
 ];
 
 const clamp = (val, min, max) => Math.max(min, Math.min(max, val));
+
+function formatEmptyDuration(totalSecs) {
+  const secs = Math.max(0, Math.round(totalSecs));
+  if (secs < 60) return `${secs}s`;
+  const mins = Math.floor(secs / 60);
+  const rem = secs % 60;
+  return rem === 0 ? `${mins} min` : `${mins}m ${rem}s`;
+}
 
 export default function Main() {
   const {
@@ -34,9 +48,12 @@ export default function Main() {
     persistFloorTables,
     setTableHolder,
     waitlistParties,
+    assignWaitlistTable,
+    seatWaitlistParty,
     overrides,
     setTableOverride,
     clearTableOverride,
+    emptyStats,
     aiResults,
     aiBuffers,
     nowTs,
@@ -60,7 +77,7 @@ export default function Main() {
   const [camOpen, setCamOpen] = useState(false);
   const [cam, setCam] = useState(() => activeCamId || cameras[0]?.id || 'c1');
 
-  // 2-second hover preview state
+  // 1-second hover preview state
   const [hoverPreview, setHoverPreview] = useState(null);
   const hoverTimerRef = useRef(null);
 
@@ -113,6 +130,8 @@ export default function Main() {
     return anyMatch?.id || activeCamId || cameras[0]?.id || 'c1';
   };
 
+  const waitingList = waitlistParties.filter((p) => p.status !== 'seated');
+
   const tables = floorTables.map((r) => {
     const manual = overrides[r.label];
     const aiCount = aiResults[r.label];
@@ -120,9 +139,9 @@ export default function Main() {
     const remainingMs = buffer?.leftAt ? leaveBufferMs - (nowTs - buffer.leftAt) : 0;
     const inLeaveBuffer = !manual && aiCount === 0 && remainingMs > 0;
 
-    let stKey = manual || r.state;
+    let baseState = manual || r.state;
     let guests = manual === 'available' ? 0 : r.guests;
-    let short = manual ? STATES[stKey].short : r.short;
+    let short = manual ? STATES[baseState].short : r.short;
     let since = manual ? 'just now' : r.since;
     let leaveCountdown = 0;
 
@@ -130,37 +149,64 @@ export default function Main() {
       guests = aiCount;
       if (inLeaveBuffer) {
         leaveCountdown = Math.max(1, Math.ceil(remainingMs / 1000));
-        stKey = 'left';
+        baseState = 'left';
         short = `${leaveCountdown}s`;
         since = `Free in ${leaveCountdown}s`;
       } else if (aiCount === 0) {
-        stKey = 'available';
+        baseState = 'available';
         short = 'Free';
         since = 'AI scan';
       } else if (aiCount >= r.seats) {
-        stKey = 'eating';
+        baseState = 'eating';
         short = 'Full';
         since = 'AI scan';
       } else {
-        stKey = 'seated';
+        baseState = 'seated';
         short = `${aiCount}/${r.seats}`;
         since = 'AI scan';
       }
     }
 
+    // If a waitlist person has booked this table and it is currently empty, mark it Booked
+    const bookedParty = waitingList.find((p) => p.table === r.label) || null;
+    const isAutoBooked = baseState === 'available' && Boolean(bookedParty);
+
+    const stKey = isAutoBooked ? 'booked' : baseState;
+    const displayHolder = isAutoBooked ? bookedParty.name : r.holder || '';
+    if (isAutoBooked) {
+      short = 'Booked';
+      guests = bookedParty.size;
+      since = 'Waitlist';
+    }
+
+    // Track empty duration for Turnover average across all tables
+    const stat = emptyStats[r.label];
+    const postBufferEmptySince =
+      buffer?.leftAt && nowTs - buffer.leftAt >= leaveBufferMs
+        ? buffer.leftAt + leaveBufferMs
+        : null;
+    const activeEmptySince = stat?.emptySince ?? postBufferEmptySince;
+    const currentEmptySecs =
+      stKey === 'available' && activeEmptySince
+        ? Math.max(0, Math.round((nowTs - activeEmptySince) / 1000))
+        : stat?.recordedSecs ?? r.emptySecs ?? 480;
+
     const st = STATES[stKey];
     const sz = tableSize(r.seats);
-    const stateLabel = manual
-      ? st.label + ' (set by manager)'
-      : inLeaveBuffer
-        ? `Guests left · free in ${leaveCountdown}s (AI)`
-        : typeof aiCount === 'number'
-          ? st.label + ' (AI)'
-          : st.label;
+    const stateLabel = isAutoBooked
+      ? `Booked for ${bookedParty.name} (party of ${bookedParty.size})`
+      : manual
+        ? st.label + ' (set by manager)'
+        : inLeaveBuffer
+          ? `Guests left · free in ${leaveCountdown}s (AI)`
+          : typeof aiCount === 'number'
+            ? st.label + ' (AI)'
+            : st.label;
 
     return {
       label: r.label,
       state: stKey,
+      baseState,
       stateLabel,
       seats: r.seats,
       rawX: r.x,
@@ -171,7 +217,10 @@ export default function Main() {
       guests,
       since,
       staff: r.staff,
-      holder: r.holder || '',
+      holder: displayHolder,
+      bookedParty,
+      isAutoBooked,
+      emptySecs: currentEmptySecs,
       leaveCountdown,
       fill: st.fill,
       text: st.text,
@@ -221,6 +270,10 @@ export default function Main() {
   };
 
   const inUse = tables.filter((t) => t.state !== 'available').length;
+  const avgEmptySecs = tables.length
+    ? Math.round(tables.reduce((sum, t) => sum + t.emptySecs, 0) / tables.length)
+    : 0;
+  const avgEmptyLabel = formatEmptyDuration(avgEmptySecs);
 
   const alerts = [];
   tables.forEach((t) => {
@@ -242,10 +295,11 @@ export default function Main() {
     }
   });
 
-  const t5Free = tables.find((t) => t.label === 'T5')?.state === 'available';
   const occupancy = Math.round((inUse / tables.length) * 100) + '%';
-  const waitingList = waitlistParties.filter((p) => p.status !== 'seated');
   const nextParty = waitingList[0] || null;
+  const nextPartyTable = nextParty?.table
+    ? tables.find((t) => t.label === nextParty.table)
+    : null;
 
   const camObj = cameras.find((c) => c.id === cam) || cameras[0];
   const isActiveLiveCam = camObj?.id === activeCamId && camObj?.type !== 'mock';
@@ -325,8 +379,11 @@ export default function Main() {
             </p>
           </div>
           <dl style={{display:'flex',flexWrap:'wrap',margin:0,background:'#FFFDF9',border:'1px solid #EADFCB',borderRadius:16,boxShadow:'0 1px 2px rgba(59,42,34,0.04), 0 10px 30px rgba(59,42,34,0.06)'}}>
-            {[['Greeting','1m 40s'],['Turnover','52 min'],['Cleaning','3m 10s'],['Waitlist',`${waitingList.length} ${waitingList.length === 1 ? 'party' : 'parties'}`]].map(([dt,dd],i) => (
-              <div key={dt} style={{padding:'14px 22px',borderLeft:i>0?'1px solid #EADFCB':undefined}}>
+            {[
+              ['Turnover (Avg. empty)', avgEmptyLabel],
+              ['Waitlist', `${waitingList.length} ${waitingList.length === 1 ? 'party' : 'parties'}`],
+            ].map(([dt, dd], i) => (
+              <div key={dt} style={{padding:'14px 24px',borderLeft:i>0?'1px solid #EADFCB':undefined}}>
                 <dt style={{fontSize:12,color:'#7A6455'}}>{dt}</dt>
                 <dd style={{margin:'4px 0 0',fontFamily:'Fraunces,Georgia,serif',fontSize:24,fontWeight:600}}>{dd}</dd>
               </div>
@@ -414,24 +471,24 @@ export default function Main() {
                         transform:'translateX(-50%)',
                         padding:'1px 7px',
                         borderRadius:999,
-                        background:'rgba(59,42,34,0.88)',
+                        background:t.isAutoBooked ? '#2E6B7E' : 'rgba(59,42,34,0.88)',
                         color:'#FFFDF9',
                         fontSize:10,
                         fontWeight:600,
                         whiteSpace:'nowrap',
-                        maxWidth:96,
+                        maxWidth:104,
                         overflow:'hidden',
                         textOverflow:'ellipsis',
                         pointerEvents:'none',
                       }}
                     >
-                      {t.holder}
+                      {t.isAutoBooked ? `Booked: ${t.holder}` : t.holder}
                     </span>
                   )}
                 </button>
               ))}
 
-              {/* 2-second hover camera preview popup */}
+              {/* 1-second hover camera preview popup */}
               {hoverPreview && (
                 <div
                   style={{
@@ -535,6 +592,32 @@ export default function Main() {
                 <div style={{flex:1.4}}><div style={{fontSize:11,color:'#C2AE98'}}>In this state</div><div style={{fontSize:16,fontWeight:600,marginTop:2}}>{sel.since}</div></div>
               </div>
 
+              {/* Waitlist booking banner if assigned */}
+              {sel.bookedParty && (
+                <div style={{marginTop:14,padding:'12px 14px',borderRadius:12,background:'rgba(46,107,126,0.32)',border:'1px solid rgba(159,193,212,0.4)'}}>
+                  <div style={{fontSize:11,letterSpacing:'0.08em',color:'#9FC1D4',fontWeight:700}}>WAITLIST BOOKING</div>
+                  <div style={{fontSize:13,marginTop:4}}>
+                    <strong>{sel.bookedParty.name}</strong> (party of {sel.bookedParty.size}) {sel.isAutoBooked ? '— table ready & booked' : '— queued for this table'}
+                  </div>
+                  <div style={{display:'flex',gap:8,marginTop:10}}>
+                    <button
+                      type="button"
+                      onClick={() => seatWaitlistParty(sel.bookedParty.id, sel.label)}
+                      style={{flex:1,minHeight:34,border:'none',borderRadius:8,background:'#E6CFA1',color:'#3B2A22',fontSize:12,fontWeight:700}}
+                    >
+                      Seat {sel.bookedParty.name}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => assignWaitlistTable(sel.bookedParty.id, '')}
+                      style={{minHeight:34,padding:'0 10px',border:'1px solid rgba(230,207,161,0.4)',borderRadius:8,background:'transparent',color:'#E2D3BE',fontSize:12}}
+                    >
+                      Unassign
+                    </button>
+                  </div>
+                </div>
+              )}
+
               {/* Guest / Group Holder Assignment */}
               <form onSubmit={handleSaveHolder} style={{marginTop:16,borderTop:'1px solid rgba(230,207,161,0.25)',paddingTop:14}}>
                 <div style={{fontSize:11,letterSpacing:'0.1em',color:'#C2AE98'}}>HELD BY / GUEST NAME</div>
@@ -553,7 +636,7 @@ export default function Main() {
                   <button type="submit" style={{minHeight:38,padding:'0 12px',borderRadius:10,border:'none',background:'#E6CFA1',color:'#3B2A22',fontSize:12,fontWeight:700}}>
                     Save
                   </button>
-                  {sel.holder && (
+                  {sel.holder && !sel.isAutoBooked && (
                     <button type="button" onClick={handleClearHolder} style={{minHeight:38,padding:'0 10px',borderRadius:10,border:'1px solid rgba(230,207,161,0.35)',background:'transparent',color:'#E2D3BE',fontSize:12}}>
                       Clear
                     </button>
@@ -570,19 +653,21 @@ export default function Main() {
               <div style={{marginTop:18,borderTop:'1px solid rgba(230,207,161,0.25)',paddingTop:14}}>
                 <div style={{fontSize:11,letterSpacing:'0.1em',color:'#C2AE98'}}>MANAGER OVERRIDE</div>
                 <div role="group" aria-label="Set table status" style={{display:'flex',flexWrap:'wrap',gap:6,marginTop:10}}>
-                  {Object.entries(STATES).map(([k,st]) => (
-                    <button key={k} onClick={() => setTableState(k)}
-                      aria-pressed={sel.state===k}
-                      style={{
-                        minHeight:36,padding:'0 12px',borderRadius:999,
-                        border:`1px solid ${sel.state===k?'#E6CFA1':'rgba(230,207,161,0.30)'}`,
-                        background:sel.state===k?'rgba(230,207,161,0.22)':'transparent',
-                        color:'#FFFFFF',fontSize:12,fontWeight:500,
-                        display:'inline-flex',alignItems:'center',gap:6
-                      }}>
-                      <span style={{width:8,height:8,borderRadius:'50%',background:st.fill,display:'inline-block'}} />{st.name}
-                    </button>
-                  ))}
+                  {Object.entries(STATES)
+                    .filter(([k]) => k !== 'booked')
+                    .map(([k,st]) => (
+                      <button key={k} onClick={() => setTableState(k)}
+                        aria-pressed={sel.state===k}
+                        style={{
+                          minHeight:36,padding:'0 12px',borderRadius:999,
+                          border:`1px solid ${sel.state===k?'#E6CFA1':'rgba(230,207,161,0.30)'}`,
+                          background:sel.state===k?'rgba(230,207,161,0.22)':'transparent',
+                          color:'#FFFFFF',fontSize:12,fontWeight:500,
+                          display:'inline-flex',alignItems:'center',gap:6
+                        }}>
+                        <span style={{width:8,height:8,borderRadius:'50%',background:st.fill,display:'inline-block'}} />{st.name}
+                      </button>
+                    ))}
                 </div>
                 <button onClick={() => setTableState('available')} style={{marginTop:14,width:'100%',minHeight:46,border:'none',borderRadius:12,background:'#E6CFA1',color:'#3B2A22',fontSize:14,fontWeight:700}}>
                   {sel.state==='available' ? 'Table is clear' : 'Clear table (set to Available)'}
@@ -627,7 +712,7 @@ export default function Main() {
               </div>
               <div aria-label="Party sizes in queue order" style={{display:'flex',gap:8,marginTop:14,flexWrap:'wrap'}}>
                 {waitingList.map((p,i) => (
-                  <span key={`${p.name}-${i}`} style={{width:34,height:34,borderRadius:'50%',display:'flex',alignItems:'center',justifyContent:'center',fontSize:13,fontWeight:600,background:i===0?'#3B2A22':'#FFFDF9',color:i===0?'#FFFFFF':'#3B2A22',border:`1px solid ${i===0?'#3B2A22':'#E6CFA1'}`}}>{p.size}</span>
+                  <span key={p.id || `${p.name}-${i}`} style={{width:34,height:34,borderRadius:'50%',display:'flex',alignItems:'center',justifyContent:'center',fontSize:13,fontWeight:600,background:i===0?'#3B2A22':'#FFFDF9',color:i===0?'#FFFFFF':'#3B2A22',border:`1px solid ${i===0?'#3B2A22':'#E6CFA1'}`}}>{p.size}</span>
                 ))}
               </div>
               {nextParty ? (
@@ -636,8 +721,12 @@ export default function Main() {
                     <strong style={{fontWeight:600}}>{nextParty.name}, party of {nextParty.size}</strong>{' '}
                     <span style={{color:'#7A6455'}}>· waiting {nextParty.waited} min</span>
                   </div>
-                  <div style={{marginTop:4,fontSize:13,fontWeight:500,color:t5Free?'#667A45':'#8A6A35'}}>
-                    {nextParty.table ? (t5Free ? `${nextParty.table} is ready · SMS sent` : `Gets ${nextParty.table} once it is cleared`) : 'Waiting for next matching table'}
+                  <div style={{marginTop:4,fontSize:13,fontWeight:500,color:nextPartyTable?.isAutoBooked ? '#2E6B7E' : '#8A6A35'}}>
+                    {nextParty.table
+                      ? nextPartyTable?.isAutoBooked
+                        ? `${nextParty.table} is empty & booked for ${nextParty.name}`
+                        : `Assigned ${nextParty.table} (currently ${nextPartyTable?.state || 'busy'})`
+                      : 'No table assigned yet'}
                   </div>
                 </>
               ) : (

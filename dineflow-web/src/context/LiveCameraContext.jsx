@@ -20,6 +20,20 @@ export function LiveCameraProvider({ children }) {
   const [waitlistParties, setWaitlistPartiesState] = useState(() => loadWaitlist());
   const [overrides, setOverrides] = useState({});
 
+  // Track empty duration per table for the Turnover average calculation
+  const [emptyStats, setEmptyStats] = useState(() => {
+    const now = Date.now();
+    const initial = {};
+    loadFloorTables().forEach((t) => {
+      const secs = typeof t.emptySecs === 'number' ? t.emptySecs : 480;
+      initial[t.label] = {
+        recordedSecs: secs,
+        emptySince: t.state === 'available' ? now - secs * 1000 : null,
+      };
+    });
+    return initial;
+  });
+
   const [activeCamId, setActiveCamId] = useState(() => {
     const saved = localStorage.getItem('dineflow_active_cam_v1');
     const list = loadCameras();
@@ -82,9 +96,26 @@ export function LiveCameraProvider({ children }) {
     });
   }, []);
 
-  const setTableOverride = useCallback((label, stateKey) => {
-    setOverrides((prev) => ({ ...prev, [label]: stateKey }));
+  const updateEmptyStat = useCallback((label, isNowEmpty, ts = Date.now()) => {
+    setEmptyStats((prev) => {
+      const cur = prev[label] || { recordedSecs: 480, emptySince: null };
+      if (isNowEmpty) {
+        if (cur.emptySince !== null) return prev;
+        return { ...prev, [label]: { ...cur, emptySince: ts } };
+      }
+      if (cur.emptySince === null) return prev;
+      const elapsed = Math.max(1, Math.round((ts - cur.emptySince) / 1000));
+      return { ...prev, [label]: { recordedSecs: elapsed, emptySince: null } };
+    });
   }, []);
+
+  const setTableOverride = useCallback(
+    (label, stateKey) => {
+      setOverrides((prev) => ({ ...prev, [label]: stateKey }));
+      updateEmptyStat(label, stateKey === 'available');
+    },
+    [updateEmptyStat]
+  );
 
   const clearTableOverride = useCallback((label) => {
     setOverrides((prev) => {
@@ -93,6 +124,83 @@ export function LiveCameraProvider({ children }) {
       return next;
     });
   }, []);
+
+  // Waitlist management helpers shared by Manager & Staff views
+  const assignWaitlistTable = useCallback(
+    (partyId, tableLabel) => {
+      const cleanTable = (tableLabel || '').trim();
+      persistWaitlist((prev) =>
+        prev.map((p) => {
+          if (p.id === partyId) {
+            return { ...p, table: cleanTable };
+          }
+          // Ensure only one active waiting party holds a specific table at a time
+          if (cleanTable && p.status !== 'seated' && p.table === cleanTable) {
+            return { ...p, table: '' };
+          }
+          return p;
+        })
+      );
+    },
+    [persistWaitlist]
+  );
+
+  const updateWaitlistParty = useCallback(
+    (partyId, patch) => {
+      persistWaitlist((prev) =>
+        prev.map((p) => (p.id === partyId ? { ...p, ...patch } : p))
+      );
+    },
+    [persistWaitlist]
+  );
+
+  const addWaitlistParty = useCallback(
+    ({ name, size, table = '' }) => {
+      const cleanName = (name || '').trim() || 'Walk-in';
+      const cleanTable = (table || '').trim();
+      const newParty = {
+        id: `w-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        name: cleanName,
+        size: Math.max(1, Number(size) || 2),
+        waited: 0,
+        status: 'waiting',
+        table: cleanTable,
+      };
+      persistWaitlist((prev) => {
+        const cleaned = cleanTable
+          ? prev.map((p) =>
+              p.status !== 'seated' && p.table === cleanTable ? { ...p, table: '' } : p
+            )
+          : prev;
+        return [...cleaned, newParty];
+      });
+      return newParty;
+    },
+    [persistWaitlist]
+  );
+
+  const removeWaitlistParty = useCallback(
+    (partyId) => {
+      persistWaitlist((prev) => prev.filter((p) => p.id !== partyId));
+    },
+    [persistWaitlist]
+  );
+
+  const seatWaitlistParty = useCallback(
+    (partyId, tableLabel) => {
+      const party = waitlistParties.find((p) => p.id === partyId);
+      const targetTable = (tableLabel || party?.table || '').trim();
+      if (!party || !targetTable) return;
+      persistWaitlist((prev) =>
+        prev.map((p) =>
+          p.id === partyId ? { ...p, status: 'seated', table: targetTable } : p
+        )
+      );
+      setTableHolder(targetTable, party.name);
+      setTableOverride(targetTable, 'seated');
+    },
+    [waitlistParties, persistWaitlist, setTableHolder, setTableOverride]
+  );
 
   const selectCamera = useCallback((id) => {
     setActiveCamId(id);
@@ -106,6 +214,7 @@ export function LiveCameraProvider({ children }) {
     const scanTime = Date.now();
     const merged = saveAiResults(countsByTable);
     setAiResults(merged);
+
     setAiBuffers((prev) => {
       const next = { ...prev };
       Object.entries(countsByTable).forEach(([label, count]) => {
@@ -122,6 +231,19 @@ export function LiveCameraProvider({ children }) {
       });
       return next;
     });
+
+    setEmptyStats((prev) => {
+      const next = { ...prev };
+      Object.entries(countsByTable).forEach(([label, count]) => {
+        const cur = prev[label] || { recordedSecs: 480, emptySince: null };
+        if (count > 0 && cur.emptySince !== null) {
+          const elapsed = Math.max(1, Math.round((scanTime - cur.emptySince) / 1000));
+          next[label] = { recordedSecs: elapsed, emptySince: null };
+        }
+      });
+      return next;
+    });
+
     setNowTs(scanTime);
   }, []);
 
@@ -186,7 +308,7 @@ export function LiveCameraProvider({ children }) {
     }
   }, [activeCam, applyAiCounts]);
 
-  // Continuous background scan every 2 seconds
+  // Continuous background scan every 1 second
   useEffect(() => {
     if (!autoScan || !activeCam || activeCam.type === 'mock') return;
     const id = setInterval(() => {
@@ -195,16 +317,18 @@ export function LiveCameraProvider({ children }) {
     return () => clearInterval(id);
   }, [autoScan, activeCam, runAiScan]);
 
-  // Smooth countdown ticker while any table is inside the 10-second leave buffer
+  // Ticker for 10s leave buffer countdown & live Turnover empty-time average
   const hasActiveBuffer = Object.values(aiBuffers).some(
     (b) => b.leftAt && nowTs - b.leftAt < LEAVE_BUFFER_MS
   );
 
   useEffect(() => {
-    if (!hasActiveBuffer) return;
-    const id = setInterval(() => {
-      setNowTs(Date.now());
-    }, 500);
+    const id = setInterval(
+      () => {
+        setNowTs(Date.now());
+      },
+      hasActiveBuffer ? 500 : 1000
+    );
     return () => clearInterval(id);
   }, [hasActiveBuffer]);
 
@@ -218,9 +342,15 @@ export function LiveCameraProvider({ children }) {
         setTableHolder,
         waitlistParties,
         persistWaitlist,
+        assignWaitlistTable,
+        updateWaitlistParty,
+        addWaitlistParty,
+        removeWaitlistParty,
+        seatWaitlistParty,
         overrides,
         setTableOverride,
         clearTableOverride,
+        emptyStats,
         activeCamId,
         activeCam,
         selectCamera,
